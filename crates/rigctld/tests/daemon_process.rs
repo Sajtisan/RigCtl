@@ -17,6 +17,14 @@ struct Daemon {
 
 impl Daemon {
     fn start(runtime_set: bool, occupied: bool) -> Self {
+        Self::start_with_environment(runtime_set, occupied, |_| {})
+    }
+
+    fn start_with_environment(
+        runtime_set: bool,
+        occupied: bool,
+        configure: impl FnOnce(&mut Command),
+    ) -> Self {
         let temp = tempdir().unwrap();
         let runtime = temp.path().join("runtime");
         if occupied {
@@ -34,6 +42,7 @@ impl Daemon {
         } else {
             command.env_remove("XDG_RUNTIME_DIR");
         }
+        configure(&mut command);
         Self {
             child: Some(command.spawn().expect("start daemon")),
             temp,
@@ -136,4 +145,21 @@ fn occupied_socket_path_exits_with_failure_without_deleting_file() {
     assert!(stderr.contains("conflict"));
     assert!(!stderr.contains("os error"));
     assert_eq!(fs::read_to_string(daemon.socket()).unwrap(), "keep me");
+}
+
+#[test]
+fn socket_startup_does_not_require_config_or_state_bases() {
+    let mut daemon = Daemon::start_with_environment(true, false, |command| {
+        command
+            .env_remove("HOME")
+            .env("XDG_CONFIG_HOME", "relative/config")
+            .env("XDG_STATE_HOME", "");
+    });
+    daemon.wait_ready();
+    daemon.send_signal("-TERM");
+    let output = daemon.wait_exit();
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stderr.is_empty(), "{output:?}");
+    assert!(output.stdout.is_empty());
+    assert!(!daemon.socket().exists());
 }

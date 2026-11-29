@@ -225,16 +225,23 @@ fn response_id(response: &Response) -> RequestId {
 }
 
 fn default_socket_path() -> Result<PathBuf, IpcClientError> {
-    let xdg_runtime_dir = env::var_os("XDG_RUNTIME_DIR").ok_or_else(|| {
-        IpcClientError::DaemonUnavailable(io::Error::new(
-            io::ErrorKind::NotFound,
-            "XDG_RUNTIME_DIR is not set",
-        ))
-    })?;
+    socket_path_from_runtime(env::var_os("XDG_RUNTIME_DIR"))
+}
 
-    Ok(PathBuf::from(xdg_runtime_dir)
-        .join("rigctl")
-        .join(SOCKET_FILE_NAME))
+// Only the connection endpoint belongs to the client; config/state stay daemon-owned.
+fn socket_path_from_runtime(
+    runtime: Option<std::ffi::OsString>,
+) -> Result<PathBuf, IpcClientError> {
+    let base = runtime
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .ok_or_else(|| {
+            IpcClientError::DaemonUnavailable(io::Error::new(
+                io::ErrorKind::NotFound,
+                "XDG_RUNTIME_DIR must name an absolute directory",
+            ))
+        })?;
+    Ok(base.join("rigctl").join(SOCKET_FILE_NAME))
 }
 
 async fn read_frame<R>(reader: &mut BufReader<R>) -> Result<Option<Vec<u8>>, IpcClientError>
@@ -280,6 +287,21 @@ where
 #[cfg(test)]
 mod error_boundary_tests {
     use super::*;
+
+    #[test]
+    fn runtime_endpoint_requires_an_absolute_base() {
+        assert_eq!(
+            socket_path_from_runtime(Some("/run/user/1000".into())).unwrap(),
+            Path::new("/run/user/1000/rigctl/rigctld.sock")
+        );
+        for value in [None, Some("".into()), Some("relative/runtime".into())] {
+            let error = socket_path_from_runtime(value).unwrap_err();
+            assert_eq!(
+                RigCtlError::from(&error).code,
+                error_codes::DAEMON_UNAVAILABLE
+            );
+        }
+    }
 
     #[tokio::test]
     async fn missing_socket_maps_to_daemon_unavailable() {

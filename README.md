@@ -116,6 +116,10 @@ $XDG_RUNTIME_DIR/rigctl/
 ```
 
 `rigctld` is the authoritative reader and writer for configuration and profiles.
+The daemon now provides read-only [XDG path resolution](./Docs/development/README.md#xdg-path-resolution);
+configuration parsing and persistence remain planned. Empty or relative config/state
+bases use the defaults `$HOME/.config/rigctl/` and `$HOME/.local/state/rigctl/`.
+Runtime paths require an absolute `XDG_RUNTIME_DIR`.
 
 ## Roadmap
 
@@ -142,10 +146,13 @@ Fan control and Quickshell integration are planned for later work.
 
 The README is intentionally kept high-level. The full architecture, protocol decisions, configuration rules, subsystem design, and development plan are documented here:
 
-- [Technical Stack](./Docs/Technical_Stack_RigCtl.md)
-- [Project Plan](./Docs/Project_Plan_RigCtl.md)
+- [Technical Stack](./Docs/design/technical-stack.md)
+- [Project Plan](./Docs/design/project-plan.md)
 
 These documents are the main source of truth while RigCtl is under active development.
+
+The [documentation index](./Docs/README.md) also links development guides,
+architectural decisions, hardware research, troubleshooting, and test coverage.
 
 ## Development
 
@@ -155,4 +162,4 @@ The project is designed so most daemon, IPC, configuration, and error-handling b
 
 ## License
 
-[MIT](./LICENSE-MIT)
+[MIT](./LICENSE)

@@ -10,7 +10,7 @@ captures, failed hypotheses, and decoded fields will prevent protocol assumption
 from being buried in implementation code. Reusable protocol work should remain
 independent of RigCtl's CLI, IPC, and application state.
 
-See the [keyboard design](../Technical_Stack_RigCtl.md#keyboard-subsystem). Device
+See the [keyboard design](../design/technical-stack.md#keyboard-subsystem). Device
 discovery, configuration reads, remapping, Fn layers, macros, polling rate, and
 profiles are intended areas of support, not confirmed protocol capabilities.
 

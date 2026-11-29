@@ -10,7 +10,7 @@ Today it covers building and running the daemon lifecycle skeleton. Request
 dispatch, hardware backends, configuration parsing, logging initialization, and a
 systemd service unit are not implemented in the current working tree. Examples of
 future commands elsewhere in the project documents do not establish working CLI
-features. See the [developer guide](./Development_RigCtl.md) for startup and checks.
+features. See the [developer guide](./README.md) for startup and checks.
 
 ## Collect basic evidence
 
@@ -33,17 +33,18 @@ uncommitted working tree.
 
 ## Current symptoms
 
-### The daemon reports that XDG_RUNTIME_DIR is not set
+### The daemon reports an unusable XDG_RUNTIME_DIR
 
-**Meaning:** Default socket-path resolution has no runtime base. The daemon exits
+**Meaning:** Default socket-path resolution has no nonempty absolute runtime base. The daemon exits
 with status `1` before a usable listener is created.
 
 **Check:** Inspect `printenv XDG_RUNTIME_DIR` in the same environment that launches
 the daemon. A desktop terminal and another launcher may have different environments.
 
 **Recovery:** Run from the normal user session, or use the command-scoped temporary
-runtime example in the [developer guide](./Development_RigCtl.md#run-the-current-daemon).
-The current daemon does not invent a fallback runtime path.
+runtime example in the [developer guide](./README.md#run-the-current-daemon).
+The current daemon does not invent a fallback runtime path. Empty and relative
+values are unusable too; neither is interpreted relative to the working directory.
 
 ### Binding fails with an occupied path or address-in-use error
 
@@ -78,7 +79,7 @@ automated socket tests also need permission to create temporary Unix sockets.
 **Recovery:** Use a directory owned by the current user and an execution
 environment that permits the required socket operations. Elevating the entire
 daemon is not part of the initial design. For failures confined to tests, see
-[test diagnostics](./tests/README.md#diagnosing-failures).
+[test diagnostics](../tests/README.md#diagnosing-failures).
 
 ### The daemon appears idle, with no startup output
 
@@ -99,7 +100,7 @@ The current `rigctl` executable prints its name (or a placeholder JSON object
 with `--json`) and rejects other arguments with usage status `2`.
 
 **Check:** Compare the behavior against the implementation-status section of the
-[IPC reference](./IPC_RigCtl.md#implementation-status).
+[IPC reference](../design/ipc.md#implementation-status).
 
 **Recovery:** Use the component tests for transport validation. Production command
 handling requires future implementation; changing hardware settings or retrying
@@ -160,5 +161,5 @@ Related issue, test, research note, or decision:
 ```
 
 When a diagnosis reveals a new design constraint, also update the
-[decision log](./Development_Decisions_RigCtl.md) or the relevant
-[hardware research note](./hardware/README.md).
+[decision log](./decisions.md) or the relevant
+[hardware research note](../hardware/README.md).

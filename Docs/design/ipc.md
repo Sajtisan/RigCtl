@@ -5,12 +5,12 @@
 This is the detailed reference for RigCtl's internal wire protocol. Keeping the
 transport, message shapes, failure semantics, and future method contracts in one
 place prevents clients and the daemon from developing different interpretations.
-The [Technical Stack](./Technical_Stack_RigCtl.md#ipc) links here instead of
+The [Technical Stack](./technical-stack.md#ipc) links here instead of
 maintaining a second copy of the specification.
 
 The protocol content was extracted from the existing Technical Stack. Future
 contract changes should update this reference, its shared types and tests, and the
-[decision log](./Development_Decisions_RigCtl.md) where the choice is significant.
+[decision log](../development/decisions.md) where the choice is significant.
 This document does not select a new method API or implement any missing feature.
 
 ## Implementation status
@@ -62,7 +62,7 @@ $XDG_RUNTIME_DIR/rigctl/rigctld.sock     0600
 
 The current framing implementations count payload bytes before the terminating
 newline against the 1 MiB limit. Connection lifetime and orderly socket cleanup
-are described in the [developer guide](./Development_RigCtl.md#run-the-current-daemon).
+are described in the [developer guide](../development/README.md#run-the-current-daemon).
 
 Unix filesystem permissions are the v1 access-control boundary. No additional authentication token is required for protocol v1.
 
@@ -346,7 +346,7 @@ Contract and integration tests:
 ```
 
 Do not choose hardware-dependent parameter ranges or status fields merely to fill
-this skeleton. Link verified [research findings](./hardware/README.md) before
+this skeleton. Link verified [research findings](../hardware/README.md) before
 turning them into capability requirements.
 
 ## Event documentation to add with producers
@@ -360,7 +360,7 @@ implemented; this skeleton does not invent those policies.
 
 The response envelope above uses the shared error object. The initial code
 vocabulary and meanings remain documented in the
-[Error Model](./Technical_Stack_RigCtl.md#error-model). `rigctl-ipc::error_codes`
+[Error Model](./technical-stack.md#error-model). `rigctl-ipc::error_codes`
 provides constants for all 15 initial codes. `RigCtlError` retains its string
 `code` and `message`, plus optional object-shaped `details`, preserving the v1
 wire format and allowing unknown future codes to round-trip. Serialization omits
@@ -372,13 +372,14 @@ Mappings belong to the owning crate, not the data-contract crate:
 
 | Boundary | Public mapping |
 | --- | --- |
-| Client missing/refused socket, missing XDG runtime base, EOF or disconnected stream | `daemon_unavailable` |
+| Client missing/refused socket, missing/empty/relative XDG runtime base, EOF or disconnected stream | `daemon_unavailable` |
 | Client/server IPC permission denial or timeout | `permission_denied` / `timeout` |
 | Other client/server communication I/O | `transport_error` |
 | Malformed messages or oversized request/client message | `invalid_request` |
 | Server incomplete request frame | `transport_error` |
 | Server response serialization or size failure | `internal_error` |
 | Daemon lifecycle permission denial, timeout, occupied path | `permission_denied`, `timeout`, `conflict` |
+| Unresolvable required daemon path base | `internal_error`; controlled variable name, no environment value |
 | Other daemon lifecycle failures | `internal_error` |
 
 Mappings inspect error kinds/variants and use controlled messages, never source
@@ -409,7 +410,7 @@ rollback context must not imply transactional behavior.
 
 ## Tests and open work
 
-See [protocol and transport tests](./tests/ipc.md) for exact implemented coverage.
+See [protocol and transport tests](../tests/ipc.md) for exact implemented coverage.
 In particular, fixture names do not prove a production method exists, and the
 transport suite does not test a running request dispatcher.
 

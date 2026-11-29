@@ -9,7 +9,7 @@ control requires the actual device and receiver capabilities, not values inferre
 from another Razer model. These notes will support capability checks and explain
 why a setting is accepted, rejected, or omitted.
 
-The [Technical Stack](../Technical_Stack_RigCtl.md#mouse-subsystem) describes named
+The [Technical Stack](../design/technical-stack.md#mouse-subsystem) describes named
 Linux-side RigCtl profiles applied to one active onboard hardware configuration.
 Do not interpret multiple profile files as multiple onboard slots. Persistence of
 individual OpenRazer settings still needs experimental evidence.
