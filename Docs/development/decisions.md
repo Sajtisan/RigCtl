@@ -65,6 +65,7 @@ Later entries identify their own scope.
 | [D008](#d008-focused-reference-documents-and-research-records) | Focused reference documents and research records | Accepted |
 | [D009](#d009-stable-error-data-and-owner-controlled-mappings) | Stable error data and owner-controlled mappings | Accepted |
 | [D010](#d010-independent-daemon-owned-xdg-path-resolution) | Independent daemon-owned XDG path resolution | Accepted |
+| [D011](#d011-strict-daemon-owned-structural-parsing) | Strict daemon-owned structural parsing | Accepted |
 
 ## D001 Library-owned lifecycle
 
@@ -347,6 +348,52 @@ state schemas, and cache/data directories are outside this decision.
 [XDG specification 0.8](https://specifications.freedesktop.org/basedir/latest/),
 [path API and semantics](./README.md#xdg-path-resolution),
 [path tests](../tests/paths.md).
+
+## D011 Strict daemon-owned structural parsing
+
+**Recorded:** 2026-11-29 · **Status:** Accepted · **Scope:** Issue #7
+
+**Context:** The global example was conceptual and subsystem payloads require
+careful separation from unverified hardware details. Public errors must not expose
+raw TOML diagnostics or filesystem paths.
+
+**Decision:** With explicit user approval, global v1 requires integer version `1`
+and accepts optional subsystem tables containing only optional `default_profile`
+strings. Absence means no configured default. Mouse profiles require integer
+`dpi` and `polling_rate`, with no defaults or invented capability bounds. Validate
+filename stems once with `ProfileName`; `RigCtlPaths` constructs filenames. Keep
+parsing and read-only loaders in `rigctld`, independent of startup and transport.
+
+**Reasoning:** Explicit field checks on parsed TOML tables allow strict types,
+missing/unknown-field rejection, and controlled known-field diagnostics without
+copying parser messages or arbitrary keys. Version checks precede structure.
+`toml` 0.8 with only its parse feature adds one direct dependency and eight locked
+packages; no existing package versions change. Serialization is unnecessary.
+
+**Consequences:** Global failures use `invalid_value`; profile failures use
+`invalid_profile`; permission/timeout read failures retain their shared codes.
+There is no reference-existence scan, file creation, mutation, migration, state
+schema, dispatch, or hardware write. Parsing does not authorize applying values.
+By explicit user decision, keyboard profile operations and Crusher ANC 2 control
+remain disabled until device mapping is complete. Crusher control is separate
+from PipeWire EQ; `audio` profile paths and references belong to EQ. EQ is not
+disabled by this choice, but its parser remains deferred because the documented
+schema is conceptual. Keyboard/EQ `ProfileKind` paths, validated names, and
+optional references remain extension points, without parsers/loaders (including
+version-only envelopes). Global reads never open those files. No placeholder
+hardware connection or operation is introduced.
+
+**Scope clarification (2026-11-29):** Issue #7's foundation acceptance covers the
+implemented global/mouse schemas and shared name/path infrastructure. Defining
+and parsing the EQ schema is separate future work and does not block foundation
+completion. Earlier chat handoffs describing EQ schema finalization as a blocker
+are superseded by this clarification. A separate
+[PipeWire EQ prototype](../design/project-plan.md#future-work--separate-pipewire-eq-prototype)
+will establish the integration mechanism and schema before parser/integration
+implementation. Keyboard and Crusher deferrals remain unchanged.
+
+**References:** [Schema reference](../design/technical-stack.md#global-configuration),
+[parser](../../crates/rigctld/src/config.rs), [tests](../tests/config.md).
 
 ## Open questions and deferred work
 

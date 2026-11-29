@@ -1,5 +1,7 @@
 pub mod app;
+pub mod config;
 pub mod ipc;
 pub mod paths;
+pub mod profile_name;
 
 pub use app::{Application, run};
