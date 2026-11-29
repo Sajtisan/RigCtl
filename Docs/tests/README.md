@@ -49,7 +49,9 @@ cargo fmt --all --check
 
 ## Suite map
 
-Inventory recorded on 2026-10-22, including the local issue #4 implementation:
+Inventory verified on 2026-11-29 against the restored issue #4 implementation.
+The earlier documentation listed lifecycle suites that were omitted from PR #15;
+those suites are now present in the working tree:
 
 | Suite | Count | Test level | Documentation |
 | --- | --- | --- | --- |

@@ -1,5 +1,4 @@
+pub mod app;
 pub mod ipc;
 
-pub fn run() {
-    println!("rigctld");
-}
+pub use app::{Application, run};

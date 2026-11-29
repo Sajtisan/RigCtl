@@ -1,0 +1,133 @@
+use std::{
+    fs,
+    path::PathBuf,
+    process::{Child, Command, Output, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+
+use tempfile::{TempDir, tempdir};
+
+const DEADLINE: Duration = Duration::from_secs(5);
+
+struct Daemon {
+    child: Option<Child>,
+    temp: TempDir,
+}
+
+impl Daemon {
+    fn start(runtime_set: bool, occupied: bool) -> Self {
+        let temp = tempdir().unwrap();
+        let runtime = temp.path().join("runtime");
+        if occupied {
+            fs::create_dir_all(runtime.join("rigctl")).unwrap();
+            fs::write(runtime.join("rigctl/rigctld.sock"), "keep me").unwrap();
+        }
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rigctld"));
+        command
+            .env("XDG_CONFIG_HOME", temp.path().join("config"))
+            .env("XDG_STATE_HOME", temp.path().join("state"))
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if runtime_set {
+            command.env("XDG_RUNTIME_DIR", runtime);
+        } else {
+            command.env_remove("XDG_RUNTIME_DIR");
+        }
+        Self {
+            child: Some(command.spawn().expect("start daemon")),
+            temp,
+        }
+    }
+
+    fn socket(&self) -> PathBuf {
+        self.temp.path().join("runtime/rigctl/rigctld.sock")
+    }
+
+    fn wait_ready(&mut self) {
+        let deadline = Instant::now() + DEADLINE;
+        loop {
+            assert!(
+                self.child.as_mut().unwrap().try_wait().unwrap().is_none(),
+                "daemon exited before binding its socket"
+            );
+            if self.socket().exists() {
+                return;
+            }
+            assert!(Instant::now() < deadline, "daemon did not bind its socket");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn wait_exit(&mut self) -> Output {
+        let deadline = Instant::now() + DEADLINE;
+        loop {
+            if self.child.as_mut().unwrap().try_wait().unwrap().is_some() {
+                return self.child.take().unwrap().wait_with_output().unwrap();
+            }
+            assert!(Instant::now() < deadline, "daemon did not exit");
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn send_signal(&self, signal: &str) {
+        let status = Command::new("kill")
+            .arg(signal)
+            .arg(self.child.as_ref().unwrap().id().to_string())
+            .status()
+            .expect("execute external kill utility");
+        assert!(status.success(), "failed to signal daemon");
+    }
+}
+
+impl Drop for Daemon {
+    fn drop(&mut self) {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+fn assert_clean_signal_shutdown(signal: &str) {
+    let mut daemon = Daemon::start(true, false);
+    daemon.wait_ready();
+    daemon.send_signal(signal);
+    let output = daemon.wait_exit();
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stdout.is_empty(), "{output:?}");
+    assert!(output.stderr.is_empty(), "{output:?}");
+    assert!(!daemon.socket().exists());
+    assert!(daemon.temp.path().join("runtime/rigctl").is_dir());
+    assert!(!daemon.temp.path().join("config").exists());
+    assert!(!daemon.temp.path().join("state").exists());
+}
+
+#[test]
+fn sigint_shuts_down_cleanly() {
+    assert_clean_signal_shutdown("-INT");
+}
+
+#[test]
+fn sigterm_shuts_down_cleanly() {
+    assert_clean_signal_shutdown("-TERM");
+}
+
+#[test]
+fn missing_runtime_environment_exits_with_failure() {
+    let mut daemon = Daemon::start(false, false);
+    let output = daemon.wait_exit();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("XDG_RUNTIME_DIR"));
+}
+
+#[test]
+fn occupied_socket_path_exits_with_failure_without_deleting_file() {
+    let mut daemon = Daemon::start(true, true);
+    let output = daemon.wait_exit();
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("starting IPC server"));
+    assert_eq!(fs::read_to_string(daemon.socket()).unwrap(), "keep me");
+}
