@@ -66,6 +66,7 @@ Later entries identify their own scope.
 | [D009](#d009-stable-error-data-and-owner-controlled-mappings) | Stable error data and owner-controlled mappings | Accepted |
 | [D010](#d010-independent-daemon-owned-xdg-path-resolution) | Independent daemon-owned XDG path resolution | Accepted |
 | [D011](#d011-strict-daemon-owned-structural-parsing) | Strict daemon-owned structural parsing | Accepted |
+| [D012](#d012-intentional-validated-file-replacement) | Intentional validated file replacement | Accepted |
 
 ## D001 Library-owned lifecycle
 
@@ -394,6 +395,45 @@ implementation. Keyboard and Crusher deferrals remain unchanged.
 
 **References:** [Schema reference](../design/technical-stack.md#global-configuration),
 [parser](../../crates/rigctld/src/config.rs), [tests](../tests/config.md).
+
+## D012 Intentional validated file replacement
+
+**Recorded:** 2026-11-29 · **Status:** Accepted · **Scope:** Issue #8
+
+**Context:** D011 finalized global/mouse schemas, and #8 requires preserving the
+previous document through failed writes without adding mutation commands or
+startup persistence. Ordinary Rust file drop cannot report close errors.
+
+**Decision:** Expose explicit daemon-library replacement operations taking complete
+serialized TOML and canonical paths/validated names. Reuse strict parsers before
+preparing owned bytes, then share exclusive same-directory `.rigctl-*.tmp`
+creation, `write_all`, flush, `sync_all`, checked Linux close, and rename. Use
+`tempfile` ownership for best-effort cleanup and a small private I/O seam for
+controlled stage failures. Use direct `libc` only for ownership-consuming close;
+never retry it on Linux. No new locked package versions are needed.
+
+**Reasoning:** Complete-document input avoids a parallel schema/serialization
+implementation. Reusing tempfile avoids inventing temporary-name collision and
+cleanup machinery. Successful close must precede rename; file sync also exposes
+pending I/O failures. Non-TOML names prevent orphaned temporary files becoming
+profiles. A short linear storage sequence is reusable once future schemas exist.
+
+**Consequences:** Parents must exist; directory creation/security policy is not
+introduced. New files and replacement inodes use private `0600` creation mode
+(subject to umask), consistent with the existing private-file convention. Prior
+inode metadata is not preserved. Final symlinks are replaced, not followed;
+hardlinks/open readers retain old content. Local Linux atomic rename is the
+visibility boundary. No directory sync means no promise of power-loss durability.
+No locks, hostile-directory protection, backup, multi-file transaction, or rollback
+is added. Cleanup is best effort and preserves the primary failure. Persistence
+errors map to existing shared codes with controlled document/operation context.
+Reads, defaults, version checks, startup, and IPC contracts remain unchanged.
+Keyboard/EQ writers await their schemas; persistent-state schemas remain deferred.
+
+**References:** [Issue #8](https://github.com/Sajtisan/RigCtl/issues/8),
+[full persistence contract](./README.md#intentional-configuration-replacement),
+[implementation](../../crates/rigctld/src/persistence.rs),
+[test inventory](../tests/config.md#safe-replacement-issue-8).
 
 ## Open questions and deferred work
 
