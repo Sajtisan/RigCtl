@@ -20,6 +20,8 @@ a Tokio test runtime. Each test uses `tempfile::tempdir()` and supplies the RigC
 runtime directory explicitly, so it does not rely on the developer's XDG settings.
 `run_until()` accepts a shutdown future, letting tests control when the application
 ends without registering real process signals.
+The waiting test uses a channel handshake to confirm that the shutdown future has
+been polled before asserting that the task remains running.
 
 | Test | Scenario and expected result |
 | --- | --- |

@@ -9,6 +9,13 @@ An **accepted** decision is a chosen direction, not evidence that its implementa
 has been committed, merged, or released. Consult the linked issue and Git history
 for implementation status.
 
+**Implementation correction (2026-11-29):** PR #15 and its original branch
+committed the lifecycle documentation but omitted the corresponding Rust changes
+and tests. Issue #4 was reopened, and the missing implementation is now supplied
+in the working tree of the restored issue branch. D001–D007 remain the chosen
+design; their original date does not establish when the code landed. Check the
+Git diff and history before treating this correction as merged or released.
+
 ## Maintaining the log
 
 - Add an entry when a change affects architecture, scope, public behavior,
