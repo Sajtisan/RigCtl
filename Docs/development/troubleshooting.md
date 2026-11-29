@@ -7,7 +7,7 @@ step. It should prevent repeated debugging work and provide a consistent place t
 record fixes as more features become usable.
 
 Today it covers building and running the daemon lifecycle skeleton. Request
-dispatch, hardware backends, configuration parsing, logging initialization, and a
+dispatch, hardware backends, configuration startup integration, logging initialization, and a
 systemd service unit are not implemented in the current working tree. Examples of
 future commands elsewhere in the project documents do not establish working CLI
 features. See the [developer guide](./README.md) for startup and checks.

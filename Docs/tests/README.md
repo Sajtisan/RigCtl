@@ -52,7 +52,7 @@ cargo fmt --all --check
 
 ## Suite map
 
-Inventory verified on 2026-11-29 against the issue #4 lifecycle, issue #5 errors, and issue #6 paths.
+Inventory verified on 2026-11-29 against the issue #4 lifecycle, issue #5 errors, and issue #6 paths, and issue #7 global/mouse parsing.
 The earlier documentation listed lifecycle suites that were omitted from PR #15;
 those suites are now present in the working tree:
 
@@ -70,7 +70,9 @@ those suites are now present in the working tree:
 | `rigctld/src/ipc/codec.rs` error boundary module | 3 | Typed failure mapping and JSONL error writing | [Error tests](./errors.md) |
 | `rigctld/tests/errors.rs` | 3 | Lifecycle and transport public mapping tests | [Error tests](./errors.md) |
 | `rigctld/tests/paths.rs` | 9 | Injected-environment path resolution and filesystem preservation tests | [XDG paths](./paths.md) |
-| **Total** | **69** | | |
+| `rigctld/tests/profile_names.rs` | 3 | Profile-name validation and lexical filename namespaces | [XDG paths](./paths.md) |
+| `rigctld/tests/config.rs` | 13 | Strict global/mouse schema parsing and read-only loaders | [Configuration](./config.md) |
+| **Total** | **85** | | |
 
 Cargo also reports successful targets with zero unit tests or documentation tests;
 these are not additional coverage. The two codec rows describe separate modules
@@ -89,7 +91,7 @@ test. Strings such as `mouse.dpi.get` in fixtures do not cause hardware access.
 
 Current coverage gaps include client-side response correlation and interleaved
 events, real command-to-daemon execution, request dispatch and version-error
-responses, event subscriptions, configuration parsing/state persistence, logging, and hardware
+responses, event subscriptions, keyboard/audio schema parsing, state persistence, logging, and hardware
 backends. There are no hardware-in-the-loop suites yet. More specific limitations
 appear in the suite guides.
 

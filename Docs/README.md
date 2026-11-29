@@ -29,3 +29,4 @@ The [test guide](./tests/README.md) lists suites, commands, and coverage limits:
 - [Daemon lifecycle](./tests/daemon-lifecycle.md)
 - [Shared errors](./tests/errors.md)
 - [XDG paths](./tests/paths.md)
+- [Configuration parsing](./tests/config.md)

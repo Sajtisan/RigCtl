@@ -8,6 +8,8 @@ use std::{
 
 use rigctl_ipc::{RigCtlError, error_codes};
 
+use crate::profile_name::ProfileName;
+
 /// A snapshot of the environment; each operation resolves only its required base.
 /// Configuration, state, and runtime may be unavailable independently.
 #[derive(Debug, Clone)]
@@ -55,6 +57,17 @@ impl RigCtlPaths {
             ProfileKind::Audio => "audio",
         };
         Ok(self.config_dir()?.join("profiles").join(name))
+    }
+
+    /// The validated name is a single filename stem, never a path fragment.
+    pub fn profile_file(
+        &self,
+        kind: ProfileKind,
+        name: &ProfileName,
+    ) -> Result<PathBuf, RigCtlError> {
+        Ok(self
+            .profile_dir(kind)?
+            .join(format!("{}.toml", name.as_str())))
     }
 
     pub fn state_dir(&self) -> Result<PathBuf, RigCtlError> {

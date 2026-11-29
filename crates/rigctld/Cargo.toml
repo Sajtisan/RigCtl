@@ -9,6 +9,7 @@ repository.workspace = true
 rigctl-ipc = { path = "../rigctl-ipc" }
 serde_json.workspace = true
 tokio = { workspace = true, features = ["signal"] }
+toml = { version = "0.8", default-features = false, features = ["parse"] }
 
 [dev-dependencies]
 tempfile = "3"

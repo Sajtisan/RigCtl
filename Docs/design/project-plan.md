@@ -521,6 +521,14 @@ voice
 
 PipeWire is the selected host EQ layer and profiles use a parametric-EQ model. The exact PipeWire integration mechanism, stable filter fields, and validation limits still need to be researched and finalized.
 
+#### Future work — Separate PipeWire EQ prototype
+
+Evaluate the EQ hosting mechanism, filter controls, output selection, live
+updates, and cleanup. Use the prototype findings to define the profile schema,
+then implement its parser and daemon integration. This is separate from issue
+#7's configuration foundation and from Crusher ANC 2 control; no EQ fields,
+defaults, filter limits, or integration behavior are selected by the foundation.
+
 ### Crusher ANC 2 Noise Control
 
 Noise control is represented as one mutually exclusive state with exactly three valid modes:
@@ -559,7 +567,8 @@ RigCtl will use human-readable TOML configuration and follow the XDG Base Direct
 The issue #6 implementation supplies daemon-owned, read-only path resolution.
 See [XDG path semantics](../development/README.md#xdg-path-resolution) for empty or
 relative environment values, independent base requirements, and shared errors.
-Parsing and persistence described below remain follow-up work.
+Global and mouse structural parsing are implemented for issue #7; persistence
+and deferred subsystem parsers remain follow-up work.
 
 The primary configuration file is:
 
@@ -606,7 +615,20 @@ Still to define:
 - persistent state schema;
 - subsystem-specific safe fallback behavior for a missing default profile.
 
-The shared schema contract is finalized for implementation; intentionally deferred subsystem fields must be documented when verified.
+The global v1 structure is now defined: required integer `schema_version = 1`,
+optional `mouse`, `keyboard`, and `audio` tables, each containing only an optional
+string `default_profile`. Absent tables/references mean no configured default;
+no automatic selection or file creation occurs. The mouse base requires integer
+`dpi` and `polling_rate` without defaults; numeric semantics and hardware limits
+remain separate. See the [schema reference](./technical-stack.md#global-configuration).
+Keyboard profile operations and Crusher ANC 2 control remain disabled pending
+device mapping by explicit user decision. PipeWire EQ is separate: `audio` paths
+and default references refer to EQ, not Crusher noise control. EQ parsing remains
+deferred until a separate prototype establishes the integration mechanism and
+schema. This is outside issue #7's foundation acceptance scope and does not block
+its completion. Keyboard/EQ paths, name rules, and optional references remain
+available; global reads never load or apply them. No version-only EQ profiles are
+accepted. Intentionally deferred fields must be documented when verified.
 
 ---
 

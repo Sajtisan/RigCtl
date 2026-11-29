@@ -367,7 +367,9 @@ Global configuration and profiles are user-authored documents under the XDG conf
 Path resolution is implemented by daemon-owned `rigctld::paths::RigCtlPaths`.
 See [XDG path semantics and API](../development/README.md#xdg-path-resolution)
 for environment edge cases, independent resolution, and error behavior. Resolution
-is lexical and performs no filesystem I/O; parsing and persistence remain future work.
+is lexical and performs no filesystem I/O. Global and mouse structural parsing
+are implemented for issue #7; persistence and subsystem parsers described as
+deferred below remain future work.
 
 
 The primary configuration file is:
@@ -447,7 +449,7 @@ Only schema version `1` must be supported initially. An unknown or unsupported v
 
 `config.toml` contains global daemon or subsystem-wide options and references to default profiles. It must not contain full mouse profiles, keyboard layouts, EQ filter lists, active runtime state, or temporary device state.
 
-Conceptual initial structure:
+Finalized global schema v1 (issue #7):
 
 ```toml
 schema_version = 1
@@ -461,6 +463,15 @@ default_profile = "default"
 [audio]
 default_profile = "music"
 ```
+
+`schema_version` is required and must be integer `1`. The only other accepted
+root fields are optional `mouse`, `keyboard`, and `audio` tables. Each table
+accepts only an optional string `default_profile`, validated using the profile-name
+rules below. An absent table or reference means no configured default (`None` in
+memory); no profile name is selected automatically. There are no other global
+options or implicit profile defaults in v1. Empty tables are valid. Unknown fields
+at either level are errors. Reference existence is a separate read/semantic step;
+parsing does not load, create, or silently substitute a referenced file.
 
 Subsystem behavior is not duplicated into `config.toml` when it belongs in a profile.
 
@@ -592,6 +603,12 @@ dpi = 800
 polling_rate = 1000
 ```
 
+For structural parsing, both `dpi` and `polling_rate` are required TOML integers
+(signed 64-bit representation), with no defaults or numeric coercion. No other
+mouse payload fields are accepted. This representation imposes no hardware ranges,
+polling-rate list, or semantic validity guarantee; negative/zero integers still
+require rejection by future semantic/capability checks where appropriate.
+
 Later verified fields may include an active DPI stage and DPI-stage definitions. The stable mouse schema exposes only settings verified as safely readable and writable through the actual Viper V3 HyperSpeed and OpenRazer path; exact hardware-dependent fields remain deferred until verification.
 
 The keyboard profile schema remains intentionally deferred until the Ajazz AK820 MAX protocol is sufficiently understood. Likely categories include keymaps, the Fn layer, macros, polling rate, and device profile settings, but the schema must follow observed protocol capabilities rather than assumptions based on the Windows UI.
@@ -613,6 +630,18 @@ q = 0.8
 The PipeWire prototype still needs to determine stable field names, supported filter types, frequency/gain/Q bounds, filter-count limits, channel behavior, and preamp constraints.
 
 Crusher ANC 2 noise-control mode is not part of the EQ profile schema. ANC, Off, and Stay-Aware remain a separate mutually exclusive state, and applying an EQ profile must not change noise-control mode.
+
+Keyboard profile parsing/application and Crusher ANC 2 control remain disabled
+pending device mapping (issue #7 user decision). Crusher control is separate from
+PipeWire EQ: the `audio` profile namespace and `audio.default_profile` refer to EQ,
+not headset noise-control mode. PipeWire EQ is not disabled by that decision; its
+profile parser remains deferred because the example above is conceptual and its
+schema must follow a separate
+[PipeWire EQ prototype](./project-plan.md#future-work--separate-pipewire-eq-prototype).
+This deferral does not block issue #7's foundation acceptance or completion.
+Keyboard/EQ paths, name rules, and optional global references remain available.
+There is no parser/loader for either profile kind, including version-only
+envelopes. Global parsing never opens or applies them.
 
 ### Profile management and errors
 

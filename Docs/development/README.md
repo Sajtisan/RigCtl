@@ -9,11 +9,12 @@ checking a change. Keeping these steps reproducible makes it easier to return to
 the project or contribute without rediscovering its structure.
 
 The current working tree includes the issue #4 daemon lifecycle and issue #5
-shared error implementations, plus issue #6 XDG path resolution.
+shared error implementations, issue #6 XDG path resolution, and issue #7
+global/mouse structural parsing.
 That describes local code, not a released or merged version. The workspace,
 protocol types, transport components, and daemon lifecycle exist. Full command
 parsing,
-production request dispatch, configuration parsing/state persistence, logging integration,
+production request dispatch, state persistence, logging integration,
 hardware backends, and service packaging are unfinished.
 
 ## Development environment
@@ -143,14 +144,56 @@ as `daemon_unavailable`, and has no configuration/state path access.
 Resolution performs no filesystem reads, writes, directory creation, permission
 changes, canonicalization, or existence checks. A resolved path is not a promise
 that it exists or is accessible; the eventual file operation must handle that.
-Profile helpers return directories only; profile filenames and validation are
-future work. No cache/data directory, parser, state schema, or persistence is added.
+`profile_file(kind, &ProfileName)` constructs a `.toml` filename from a validated
+stem. `ProfileName::parse` accepts only lowercase ASCII letters, digits, and
+hyphens, with alphanumeric ends; invalid names return shared `invalid_profile`
+without echoing input. Internal repeated hyphens are allowed by the character
+contract. Different subsystem directories provide separate namespaces. These
+helpers perform no I/O. No cache/data directory, state schema, or persistence is added.
 
 `IpcServer` still owns runtime-directory creation, mode `0700`, socket binding,
 mode `0600`, listener lifetime, and socket cleanup. Explicit `Application::start`
 and `IpcServer::bind` runtime injection remains available with its original meaning.
 The session runtime base's ownership, mode, filesystem capabilities, and lifetime
 are supplied by the session; resolution does not inspect or repair that base.
+
+## Configuration parsing
+
+`rigctld::config::parse_config(source)` and
+`parse_mouse_profile(filename, source)` perform structural validation in memory.
+`read_config(&paths)` and `read_mouse_profile(&paths, &name)` read only locations
+constructed by `RigCtlPaths`. The profile parser takes a single `.toml` filename,
+not an arbitrary path; its stem supplies identity. Neither parser writes files.
+
+The [schema reference](../design/technical-stack.md#global-configuration) defines
+optional global tables/references and the required mouse integer fields. Reading
+an absent file fails rather than creating it. Default references are validated
+as names but are not eagerly loaded or checked for existence. Missing tables and
+references mean no configured default. Semantic checks, hardware checks, and
+startup integration remain separate future work; startup's configuration stage
+still does nothing.
+
+Document failures return the shared `RigCtlError`: `invalid_value` for global
+configuration, `invalid_profile` for mouse documents/filenames. Read failures use
+these same codes except permission failures (`permission_denied`) and timeouts
+(`timeout`). Invalid UTF-8 is a document failure. Details identify a controlled
+`document`, `reason`, and known `field`/containing table; unknown key names, raw
+TOML diagnostics, source values, and filesystem paths are never copied into public
+errors. Version validation precedes field checks after TOML syntax parsing.
+
+Keyboard profile operations and Crusher ANC 2 control remain disabled pending
+device mapping. PipeWire EQ is separate: `audio` paths and `audio.default_profile`
+refer to EQ, not Crusher noise control. EQ parsing remains deferred because the
+current schema is conceptual, not because of the decision to disable Crusher
+control. Existing keyboard/EQ paths and references remain extension points; there
+are no parsers/loaders for either kind, including version-only envelopes. Reading
+these references does not open or apply files. No hardware connections are added.
+
+Issue #7's foundation covers strict global/mouse parsing and shared name/path
+rules. The deferred EQ parser is separate future work, not a completion blocker.
+A [PipeWire EQ prototype](../design/project-plan.md#future-work--separate-pipewire-eq-prototype)
+will establish the mechanism and schema before its parser and integration are
+implemented. No EQ fields, defaults, or filter limits are defined here.
 
 ## Validate and review a change
 
