@@ -10,7 +10,7 @@ the project or contribute without rediscovering its structure.
 
 The current working tree includes the issue #4 daemon lifecycle and issue #5
 shared error implementations, issue #6 XDG path resolution, and issue #7
-global/mouse structural parsing.
+global/mouse structural parsing, plus issue #8 intentional safe replacement.
 That describes local code, not a released or merged version. The workspace,
 protocol types, transport components, and daemon lifecycle exist. Full command
 parsing,
@@ -194,6 +194,67 @@ rules. The deferred EQ parser is separate future work, not a completion blocker.
 A [PipeWire EQ prototype](../design/project-plan.md#future-work--separate-pipewire-eq-prototype)
 will establish the mechanism and schema before its parser and integration are
 implemented. No EQ fields, defaults, or filter limits are defined here.
+
+## Intentional configuration replacement
+
+`rigctld::persistence::replace_config(&paths, source)` and
+`replace_mouse_profile(&paths, &name, source)` are synchronous library operations
+for an explicit whole-document update. `source` is the complete serialized TOML
+string supplied by the caller. Each operation uses the existing strict schema
+parser before resolving its canonical target and preparing owned replacement
+bytes. This avoids a second serialization/schema implementation or dependency.
+The supplied bytes are retained, but future formatting/comment preservation is
+not a contract. There is no keyboard/EQ writer until those schemas exist.
+
+The shared private storage sequence creates an exclusive, randomly named
+`.rigctl-*.tmp` file in the target's parent directory, writes all bytes, explicitly
+flushes, calls `File::sync_all`, and closes through a checked Linux `close(2)` call.
+Only success through close permits `rename` to the target. `File` ownership is
+transferred exactly once; close is never retried, including on EINTR, because Linux
+may already have released and reused the descriptor. The `TempPath` guard attempts
+unlink on every failure. Successful rename disarms cleanup. Cleanup failures do
+not replace the primary error; a crash, forced termination, or failed unlink can
+leave a private temporary file. Its dot prefix and `.tmp` suffix exclude it from
+both validated profile filenames and ordinary `.toml` discovery.
+
+Parent directories must already exist. These APIs neither create nor change
+permissions of directories. Replacement uses a new inode with creation mode
+`0600` (a restrictive umask can reduce it), following the private-file convention
+used for the daemon socket. Previous file permissions, owner, ACLs, extended
+attributes, and inode identity are not copied; ownership follows normal file
+creation by the daemon user. Hardlinks and already-open readers retain the old
+inode. A final-component symlink is replaced as a directory entry, without writing
+to its referent; a directory at the target causes rename to fail. Missing targets
+can be created intentionally. Parent path symlinks are followed by normal path
+resolution. The caller must supply directories controlled by the user: this is
+not a defense against hostile concurrent directory replacement. No locking or
+compare-and-swap is implemented; concurrent successful writers are last-writer-wins.
+
+On a local Linux filesystem supporting atomic rename, readers opening the target
+see either the complete old file or the complete replacement. Validation,
+creation, write, flush/sync, close, and failed rename leave the old target intact;
+no operation opens it for truncation. This is **atomic replacement**, not a promise
+of **durability after power loss**. Syncing the temporary file checks pending file
+I/O errors, but the containing directory is not synced after rename. A successful
+return does not guarantee the new directory entry survives a crash/power loss.
+There are no multi-file transactions, backups, or rollback. Network filesystems
+with ambiguous rename outcomes (for example after server failure) are outside
+this local-filesystem guarantee. Stronger durability and concurrent-directory
+security require a separate contract.
+
+Schema/path errors retain their existing shared behavior. Persistence errors use
+`permission_denied`, `timeout`, or otherwise `internal_error`, with controlled
+`document` and `operation` details (`create_temporary`, `write`, `flush`, `close`,
+`rename`). Raw OS diagnostics, source data, and paths are not exposed. `flush`
+includes synchronization errors. `libc` is direct solely for checked close;
+`tempfile` is promoted from the existing test dependency for exclusive creation
+and cleanup. No locked package versions or package set changed.
+
+Nothing invokes these APIs from reads, default application, startup, CLI, or IPC.
+A version mismatch remains an error and never triggers migration or rewriting.
+Callers must invoke replacement only for an intentional mutation; no dirty tracking
+or automatic identical-content suppression is introduced. See [D012](./decisions.md#d012-intentional-validated-file-replacement)
+and the [persistence test inventory](../tests/config.md#safe-replacement-issue-8).
 
 ## Validate and review a change
 

@@ -118,7 +118,8 @@ $XDG_RUNTIME_DIR/rigctl/
 `rigctld` is the authoritative reader and writer for configuration and profiles.
 The daemon now provides read-only [XDG path resolution](./Docs/development/README.md#xdg-path-resolution);
 read-only global and mouse [schema parsing](./Docs/development/README.md#configuration-parsing)
-is available in the daemon library; startup integration and persistence remain planned. Empty or relative config/state
+and intentional [safe replacement](./Docs/development/README.md#intentional-configuration-replacement)
+are available in the daemon library; startup integration remains planned. Empty or relative config/state
 bases use the defaults `$HOME/.config/rigctl/` and `$HOME/.local/state/rigctl/`.
 Runtime paths require an absolute `XDG_RUNTIME_DIR`.
 

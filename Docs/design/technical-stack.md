@@ -368,8 +368,8 @@ Path resolution is implemented by daemon-owned `rigctld::paths::RigCtlPaths`.
 See [XDG path semantics and API](../development/README.md#xdg-path-resolution)
 for environment edge cases, independent resolution, and error behavior. Resolution
 is lexical and performs no filesystem I/O. Global and mouse structural parsing
-are implemented for issue #7; persistence and subsystem parsers described as
-deferred below remain future work.
+are implemented for issue #7; intentional safe replacement is implemented for
+issue #8. Subsystem parsers described as deferred below remain future work.
 
 
 The primary configuration file is:
@@ -590,7 +590,16 @@ flush / close successfully
 rename into final path
 ```
 
-A failed write must leave the previous valid file intact. The exact Rust implementation may vary.
+Implemented for global/mouse documents in `rigctld::persistence`, using existing
+schema validation before same-directory exclusive temporary creation, complete
+write, flush, file sync, checked Linux close, then rename. Failed operations
+preserve the old target and attempt temporary cleanup. Parents must exist;
+replacement files are private (`0600`, subject to umask), without copying old inode
+metadata. This provides atomic visibility on supporting local Linux filesystems,
+not guaranteed durability after power loss: the directory is not synced. Reads,
+defaults, and startup do not invoke replacement. See the
+[full persistence contract](../development/README.md#intentional-configuration-replacement)
+for permissions, symlinks, concurrency, error mapping, and crash limitations.
 
 ### Subsystem profile schemas
 

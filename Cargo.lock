@@ -161,6 +161,7 @@ dependencies = [
 name = "rigctld"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "rigctl-ipc",
  "serde_json",
  "tempfile",

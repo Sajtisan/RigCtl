@@ -32,7 +32,8 @@ Useful commands:
 | `cargo test --workspace -- --list` | List tests without executing their bodies |
 | `cargo test -p rigctl-ipc --test protocol_v1` | Run the shared wire-contract suite |
 | `cargo test -p rigctld --test paths` | Run injected-environment XDG path tests |
-| `cargo test -p rigctld --lib` | Run framing and decoder unit tests |
+| `cargo test -p rigctld --lib` | Run framing, decoder, and replacement unit tests |
+| `cargo test -p rigctld --test persistence --locked` | Run intentional document replacement tests |
 | `cargo test -p rigctld --test ipc_server` | Run Unix socket transport tests |
 | `cargo test -p rigctld --test app_lifecycle` | Run application lifecycle tests |
 | `cargo test -p rigctld --test daemon_process` | Run executable and signal tests |
@@ -52,7 +53,7 @@ cargo fmt --all --check
 
 ## Suite map
 
-Inventory verified on 2026-11-29 against the issue #4 lifecycle, issue #5 errors, and issue #6 paths, and issue #7 global/mouse parsing.
+Inventory verified on 2026-11-29 against the issue #4 lifecycle, issue #5 errors, and issue #6 paths, issue #7 global/mouse parsing, and issue #8 safe replacement.
 The earlier documentation listed lifecycle suites that were omitted from PR #15;
 those suites are now present in the working tree:
 
@@ -72,7 +73,9 @@ those suites are now present in the working tree:
 | `rigctld/tests/paths.rs` | 9 | Injected-environment path resolution and filesystem preservation tests | [XDG paths](./paths.md) |
 | `rigctld/tests/profile_names.rs` | 3 | Profile-name validation and lexical filename namespaces | [XDG paths](./paths.md) |
 | `rigctld/tests/config.rs` | 13 | Strict global/mouse schema parsing and read-only loaders | [Configuration](./config.md) |
-| **Total** | **85** | | |
+| `rigctld/src/persistence.rs` | 4 | Controlled failure injection, ordering, cleanup, temporary names, safe errors | [Configuration](./config.md#safe-replacement-issue-8) |
+| `rigctld/tests/persistence.rs` | 6 | Complete replacement, validation boundaries, permissions, symlinks/hardlinks, real filesystem failures | [Configuration](./config.md#safe-replacement-issue-8) |
+| **Total** | **95** | | |
 
 Cargo also reports successful targets with zero unit tests or documentation tests;
 these are not additional coverage. The two codec rows describe separate modules

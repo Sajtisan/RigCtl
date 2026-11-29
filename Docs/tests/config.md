@@ -36,3 +36,37 @@ above and the profile-name suite cover those requirements. Deferred subsystem
 parsers are not gaps in that foundation scope. The future
 [EQ prototype](../design/project-plan.md#future-work--separate-pipewire-eq-prototype)
 does not block foundation completion.
+
+## Safe replacement (issue #8)
+
+Run `cargo test -p rigctld --test persistence --locked` (6 public API tests)
+and `cargo test -p rigctld --lib persistence::tests --locked` (4 private tests).
+All filesystem access uses isolated temporary directories and injected XDG bases.
+Controlled I/O failures require no special user identity or permission assumptions.
+
+| Test | Contract |
+| --- | --- |
+| `complete_global_and_mouse_replacements_round_trip_with_private_permissions` | Exact complete bytes, schema round trips, fresh inode, private replacement modes, independent mouse namespace, no temporary leftovers |
+| `intentional_replacement_can_create_a_missing_target_in_an_existing_parent` | Explicit creation for both defined schemas |
+| `validation_failures_never_touch_existing_or_missing_targets` | Syntax/version/type/field errors before I/O; required mouse fields and filename identity; no target or directory creation on invalid input |
+| `missing_parent_is_reported_without_creating_directories` | Real temporary creation error with safe operation details |
+| `real_rename_failure_preserves_destination_and_removes_temporary` | Nonempty destination directory survives failed OS rename; temporary cleanup |
+| `replacement_replaces_symlink_entry_and_leaves_old_hardlinks_unchanged` | Deliberate Linux directory-entry replacement behavior |
+| `replacement_orders_all_stages_before_changing_target` | Successful create/write/flush/close/rename order; old contents at every stage; complete temporary bytes before rename |
+| `each_failed_stage_preserves_target_and_cleans_temporary_files` | Controlled creation, partial write, flush/sync, close, rename errors; later stages never run; old bytes/inode/mode/mtime survive; temporary files removed |
+| `temporary_creation_is_exclusive_and_names_are_not_profiles` | Two live distinct sibling files, dot prefix and `.tmp` suffix, profile-name rejection, cleanup on drop |
+| `persistence_errors_keep_shared_codes_and_safe_context` | Permission/timeout/internal mappings, JSON round trip, no raw diagnostics/paths |
+
+The existing 13 parsing/loader tests above remain unchanged and verify that reads,
+missing-file handling, defaults, unsupported versions, and deferred references
+perform no writes. These operations never call the replacement module. Together
+the suites cover every issue #8 acceptance criterion for the finalized global and
+mouse schemas. The mechanism remains private and reusable for future schema-owning
+entry points; no keyboard/EQ schema or mutation command is introduced.
+
+Tests establish synchronous failure preservation and cleanup in ordinary process
+execution. They do not simulate power loss, kernel close failure, failed cleanup,
+network-filesystem ambiguity, or hostile directory races. Close failures are
+injected after actually consuming/closing the descriptor; flush failures use the
+same operation boundary as `flush`/`sync_all`. Real write and sync success run in
+both private and public tests. These are not power-loss durability tests.
