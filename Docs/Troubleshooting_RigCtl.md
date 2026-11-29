@@ -95,7 +95,8 @@ fails, inspect stderr and the exit status instead.
 
 **Meaning:** The lifecycle skeleton binds a listener but does not accept or
 dispatch requests. The operating system may complete a connection into the backlog.
-The current `rigctl` executable only prints its name.
+The current `rigctl` executable prints its name (or a placeholder JSON object
+with `--json`) and rejects other arguments with usage status `2`.
 
 **Check:** Compare the behavior against the implementation-status section of the
 [IPC reference](./IPC_RigCtl.md#implementation-status).

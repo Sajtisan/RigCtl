@@ -49,7 +49,7 @@ cargo fmt --all --check
 
 ## Suite map
 
-Inventory verified on 2026-11-29 against the restored issue #4 implementation.
+Inventory verified on 2026-11-29 against the issue #4 lifecycle and issue #5 errors.
 The earlier documentation listed lifecycle suites that were omitted from PR #15;
 those suites are now present in the working tree:
 
@@ -61,11 +61,16 @@ those suites are now present in the working tree:
 | `rigctld/tests/ipc_server.rs` | 6 | Transport integration tests using real temporary sockets | [Protocol and transport](./ipc.md#unix-socket-transport) |
 | `rigctld/tests/app_lifecycle.rs` | 12 | Library lifecycle integration tests | [Daemon lifecycle](./daemon-lifecycle.md#application-lifecycle) |
 | `rigctld/tests/daemon_process.rs` | 4 | Child-process integration tests | [Daemon lifecycle](./daemon-lifecycle.md#executable-behavior) |
-| **Total** | **39** | | |
+| `rigctl-ipc/tests/errors.rs` | 4 | Error wire contracts, stable vocabulary, optional details and forward compatibility | [Error tests](./errors.md) |
+| `rigctl/src/client.rs` | 2 | Client error boundary unit tests using sockets | [Error tests](./errors.md) |
+| `rigctl/tests/errors.rs` | 7 | Mapping, rendering, stream, exit and CLI process tests | [Error tests](./errors.md) |
+| `rigctld/src/ipc/codec.rs` error boundary module | 3 | Typed failure mapping and JSONL error writing | [Error tests](./errors.md) |
+| `rigctld/tests/errors.rs` | 3 | Lifecycle and transport public mapping tests | [Error tests](./errors.md) |
+| **Total** | **58** | | |
 
-The `rigctl` client crate currently contains no automated tests. Cargo may also
-report successful targets with zero unit tests or documentation tests; these are
-not additional coverage.
+Cargo also reports successful targets with zero unit tests or documentation tests;
+these are not additional coverage. The two codec rows describe separate modules
+in the same source file.
 
 ## How to interpret coverage
 
@@ -79,7 +84,7 @@ requests. A passing transport test is therefore not an end-to-end CLI command
 test. Strings such as `mouse.dpi.get` in fixtures do not cause hardware access.
 
 Current coverage gaps include client-side response correlation and interleaved
-events, end-to-end CLI output and exit behavior, request dispatch and version-error
+events, real command-to-daemon execution, request dispatch and version-error
 responses, event subscriptions, configuration/state behavior, logging, and hardware
 backends. There are no hardware-in-the-loop suites yet. More specific limitations
 appear in the suite guides.

@@ -3,6 +3,8 @@
 
 use std::{future::Future, io, path::Path};
 
+use rigctl_ipc::{RigCtlError, error_codes};
+
 use tokio::signal::unix::{SignalKind, signal};
 
 use crate::ipc::IpcServer;
@@ -46,14 +48,19 @@ impl Application {
     }
 }
 
-pub async fn run() -> io::Result<()> {
+pub async fn run() -> Result<(), RigCtlError> {
     // Register both handlers before exposing the listener to clients.
     let mut interrupt = signal(SignalKind::interrupt())
-        .map_err(|error| context("registering SIGINT handler", error))?;
+        .map_err(|error| public_lifecycle_error("registering SIGINT handler", &error))?;
     let mut terminate = signal(SignalKind::terminate())
-        .map_err(|error| context("registering SIGTERM handler", error))?;
+        .map_err(|error| public_lifecycle_error("registering SIGTERM handler", &error))?;
 
-    let app = Application::start_defaults()?;
+    let app = Application::start_defaults().map_err(|error| {
+        public_lifecycle_error(
+            "starting IPC server (check XDG_RUNTIME_DIR and runtime path)",
+            &error,
+        )
+    })?;
     app.run_until(async move {
         let received = tokio::select! {
             received = interrupt.recv() => received,
@@ -62,6 +69,7 @@ pub async fn run() -> io::Result<()> {
         received.ok_or_else(|| io::Error::other("shutdown signal stream closed"))
     })
     .await
+    .map_err(|error| public_lifecycle_error("shutting down daemon", &error))
 }
 
 fn initialize_stages() {
@@ -86,4 +94,16 @@ fn initialize_audio() {}
 
 fn context(operation: &str, error: io::Error) -> io::Error {
     io::Error::new(error.kind(), format!("{operation}: {error}"))
+}
+
+/// Lifecycle errors are operation failures, not client-side daemon unavailability.
+/// Keep source errors local; only this controlled context crosses the boundary.
+pub fn public_lifecycle_error(operation: &'static str, error: &io::Error) -> RigCtlError {
+    let code = match error.kind() {
+        io::ErrorKind::PermissionDenied => error_codes::PERMISSION_DENIED,
+        io::ErrorKind::TimedOut => error_codes::TIMEOUT,
+        io::ErrorKind::AddrInUse | io::ErrorKind::AlreadyExists => error_codes::CONFLICT,
+        _ => error_codes::INTERNAL_ERROR,
+    };
+    RigCtlError::new(code, format!("{operation} failed"))
 }
