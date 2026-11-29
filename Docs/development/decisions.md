@@ -67,6 +67,7 @@ Later entries identify their own scope.
 | [D010](#d010-independent-daemon-owned-xdg-path-resolution) | Independent daemon-owned XDG path resolution | Accepted |
 | [D011](#d011-strict-daemon-owned-structural-parsing) | Strict daemon-owned structural parsing | Accepted |
 | [D012](#d012-intentional-validated-file-replacement) | Intentional validated file replacement | Accepted |
+| [D013](#d013-nonfatal-journal-integration-with-stderr-diagnostics) | Nonfatal journal integration with stderr diagnostics | Accepted |
 
 ## D001 Library-owned lifecycle
 
@@ -435,6 +436,46 @@ Keyboard/EQ writers await their schemas; persistent-state schemas remain deferre
 [implementation](../../crates/rigctld/src/persistence.rs),
 [test inventory](../tests/config.md#safe-replacement-issue-8).
 
+## D013 Nonfatal journal integration with stderr diagnostics
+
+**Recorded:** 2026-11-29 · **Status:** Accepted · **Scope:** Issue #9
+
+**Context:** Development/test environments may have no accessible journal.
+`tracing-journald` 0.3.2 probes the journal socket when creating its layer but
+ignores subsequent send failures. Making logging fatal would change the daemon's
+availability contract; a journal-only subscriber could silently lose diagnostics.
+
+**Decision:** Initialize process logging at the beginning of `run()`, before signal
+registration. Combine `EnvFilter`, an optional native journal layer, and an always
+active filtered stderr layer. INFO is the default, including empty filters;
+invalid/non-Unicode filters warn without printing their value and fall back to INFO.
+Journal setup failure warns directly on stderr and continues. Warnings bypass the
+filter. Keep an existing global subscriber with a fixed warning instead of panicking
+or replacing host policy. This updates D003's logging placeholder/order; all other
+placeholder startup stages remain unimplemented. Direct Application users own their
+subscriber rather than causing global initialization as a side effect.
+
+**Reasoning:** Journal delivery remains native and structured, while stderr retains
+diagnostics during both initial and later journal outages. Neither logging setup
+nor filtered/missing events changes shared errors, exit codes, or socket ownership.
+Only controlled context/classifications are emitted; raw error text and paths are
+excluded even at TRACE. No capture is added; future raw traffic requires explicit
+TRACE and sensitive-data protections. Bootstrap warning writes are best effort.
+
+**Consequences:** Stderr forwarding by a future unit may duplicate journal entries;
+service packaging must review that tradeoff. Both destinations can fail and neither
+provides delivery/retention guarantees. No retry or availability policy is added.
+Three direct daemon-only dependencies add twelve locked packages, with no existing
+versions changed; unused default features (ANSI, log bridge, tracing attributes)
+are disabled. Ordinary tests inject journal failure/use isolated subscribers, with
+child-process global initialization tests. An ignored real-journal probe separately
+checks native fields via journalctl. Unit association and `--user -u rigctld`/`-f`
+inspection require a future installed service and are not claimed as packaged here.
+
+**References:** [Issue #9](https://github.com/Sajtisan/RigCtl/issues/9),
+[logging policy](./README.md#daemon-logging), [test inventory](../tests/logging.md),
+[upstream journal implementation](https://docs.rs/tracing-journald/0.3.2/src/tracing_journald/lib.rs.html).
+
 ## Open questions and deferred work
 
 These are not accepted decisions:
@@ -458,7 +499,7 @@ The normal path is:
 
 ```text
 main.rs starts Tokio
-    -> run() registers SIGINT and SIGTERM
+    -> run() initializes logging, then registers SIGINT and SIGTERM
     -> Application runs the startup stages
     -> IpcServer binds the socket
     -> run_until() waits for shutdown

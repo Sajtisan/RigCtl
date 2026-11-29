@@ -33,6 +33,7 @@ impl Daemon {
         }
         let mut command = Command::new(env!("CARGO_BIN_EXE_rigctld"));
         command
+            .env_remove("RUST_LOG")
             .env("XDG_CONFIG_HOME", temp.path().join("config"))
             .env("XDG_STATE_HOME", temp.path().join("state"))
             .stdout(Stdio::piped())
@@ -98,6 +99,14 @@ impl Drop for Daemon {
     }
 }
 
+fn assert_lifecycle_diagnostics(output: &Output) {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("Daemon starting"), "{output:?}");
+    assert!(stderr.contains("IPC listener bound"), "{output:?}");
+    assert!(stderr.contains("Daemon stopped"), "{output:?}");
+    assert!(!stderr.contains("ERROR"), "{output:?}");
+}
+
 fn assert_clean_signal_shutdown(signal: &str) {
     let mut daemon = Daemon::start(true, false);
     daemon.wait_ready();
@@ -105,7 +114,7 @@ fn assert_clean_signal_shutdown(signal: &str) {
     let output = daemon.wait_exit();
     assert!(output.status.success(), "{output:?}");
     assert!(output.stdout.is_empty(), "{output:?}");
-    assert!(output.stderr.is_empty(), "{output:?}");
+    assert_lifecycle_diagnostics(&output);
     assert!(!daemon.socket().exists());
     assert!(daemon.temp.path().join("runtime/rigctl").is_dir());
     assert!(!daemon.temp.path().join("config").exists());
@@ -159,7 +168,68 @@ fn socket_startup_does_not_require_config_or_state_bases() {
     daemon.send_signal("-TERM");
     let output = daemon.wait_exit();
     assert!(output.status.success(), "{output:?}");
-    assert!(output.stderr.is_empty(), "{output:?}");
+    assert_lifecycle_diagnostics(&output);
     assert!(output.stdout.is_empty());
     assert!(!daemon.socket().exists());
+}
+
+#[test]
+fn filtering_never_suppresses_the_returned_startup_error() {
+    let mut daemon = Daemon::start_with_environment(false, false, |command| {
+        command.env("RUST_LOG", "off");
+    });
+    let output = daemon.wait_exit();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("rigctld: starting IPC server (check XDG_RUNTIME_DIR and runtime path) failed (internal_error)"));
+    assert!(!stderr.contains("Daemon starting"));
+}
+
+#[test]
+fn invalid_filter_warns_without_exposing_its_value_or_changing_lifecycle() {
+    let mut daemon = Daemon::start_with_environment(true, false, |command| {
+        command.env("RUST_LOG", "SECRET=invalid-level");
+    });
+    daemon.wait_ready();
+    daemon.send_signal("-TERM");
+    let output = daemon.wait_exit();
+    assert!(output.status.success());
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("invalid RUST_LOG; using INFO"));
+    assert!(stderr.contains("Daemon stopped"));
+    assert!(!stderr.contains("SECRET"));
+    assert!(!daemon.socket().exists());
+}
+
+#[test]
+fn rust_log_selects_implementation_diagnostics_without_stdout_output() {
+    for (filter, verbose) in [
+        ("info", false),
+        ("debug", true),
+        ("info,rigctld::app=trace", true),
+    ] {
+        let mut daemon = Daemon::start_with_environment(true, false, |command| {
+            command.env("RUST_LOG", filter);
+        });
+        daemon.wait_ready();
+        daemon.send_signal("-TERM");
+        let output = daemon.wait_exit();
+        assert!(output.status.success());
+        assert!(output.stdout.is_empty());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(
+            stderr.contains("startup stages remain placeholders"),
+            verbose,
+            "{stderr}"
+        );
+        assert_eq!(
+            stderr.contains("Shutdown signal received"),
+            verbose,
+            "{stderr}"
+        );
+        assert!(stderr.contains("Daemon stopped"));
+        assert!(!daemon.socket().exists());
+    }
 }

@@ -7,7 +7,7 @@ step. It should prevent repeated debugging work and provide a consistent place t
 record fixes as more features become usable.
 
 Today it covers building and running the daemon lifecycle skeleton. Request
-dispatch, hardware backends, configuration startup integration, logging initialization, and a
+dispatch, hardware backends, configuration startup integration and a
 systemd service unit are not implemented in the current working tree. Examples of
 future commands elsewhere in the project documents do not establish working CLI
 features. See the [developer guide](./README.md) for startup and checks.
@@ -81,16 +81,32 @@ environment that permits the required socket operations. Elevating the entire
 daemon is not part of the initial design. For failures confined to tests, see
 [test diagnostics](../tests/README.md#diagnosing-failures).
 
-### The daemon appears idle, with no startup output
+### The daemon is quiet after startup
 
-**Meaning:** The current skeleton emits no success message or normal logs. After
-binding its socket, it waits asynchronously for SIGINT or SIGTERM.
+**Meaning:** INFO records startup/listener binding and orderly shutdown. Idle waiting
+has no periodic logs. `RUST_LOG` may also suppress events.
 
-**Check:** Confirm that the process and socket exist. Normal logging integration
-is still deferred. Ctrl+C should trigger orderly shutdown and remove the socket.
+**Check:** Inspect stderr and the active filter. Use `RUST_LOG=info,rigctld::app=debug`
+for startup-stage/signal diagnostics. Configuration/state/hardware hooks remain
+placeholders; no successful loading/backend events are expected yet.
 
-**Recovery:** No action is needed merely because the process is quiet. If startup
-fails, inspect stderr and the exit status instead.
+**Recovery:** No action is needed for a quiet idle daemon. Ctrl+C should remove its
+socket. See [logging destinations and filters](./README.md#daemon-logging).
+
+### Logging warns that the journal is unavailable or the filter is invalid
+
+**Meaning:** Logging setup is degraded but startup continues. Unavailable journald
+uses stderr; invalid/non-Unicode `RUST_LOG` uses INFO with a fixed warning. Warnings
+do not expose supplied filter values or raw source errors.
+
+**Check:** Read stderr. For terminal runs inspect `journalctl -t rigctld`; installed
+user services can use `journalctl --user -u rigctld` and `-f`. The repository does not
+install that unit. Journal permissions and retention are external to RigCtl.
+
+**Recovery:** Correct `RUST_LOG` or restore the normal session/journal environment.
+Do not create a RigCtl log directory. Stderr remains active even with journald,
+because the journal layer cannot report later delivery failures. A warning about
+an existing subscriber means the library host retains control of logging.
 
 ### A client connects but gets no response, or a planned command does nothing useful
 

@@ -198,8 +198,9 @@ The daemon should remain small and mostly idle when no continuous work is requir
 `rigctld` is not a system-wide root daemon in the initial implementation. Future fan control must not change that initial service scope.
 
 The current lifecycle skeleton provides ordered integration stages for application
-initialization, logging, configuration, persistent state, and independent subsystem
-initialization, then binds the existing IPC listener. These integration stages do
+initialization, configuration, persistent state, and independent subsystem
+initialization, then binds the existing IPC listener. Logging initializes before
+signal registration and those stages. These integration stages do
 not yet access configuration, state, or hardware. SIGINT and SIGTERM trigger clean
 shutdown and owned-socket cleanup. Accepting and dispatching requests remain future
 integration work; the skeleton does not serve commands yet.
@@ -208,11 +209,17 @@ integration work; the skeleton does not serve commands yet.
 
 ## Logging, Diagnostics, and Shared Errors
 
-`rigctld` will use structured Rust tracing integrated with the systemd user journal. The journal is the canonical daemon log destination; RigCtl will not maintain its own log files or rotation system.
+`rigctld` uses structured Rust tracing integrated with the systemd user journal. The journal is the canonical daemon log destination; RigCtl will not maintain its own log files or rotation system.
 
 The standard levels are `ERROR`, `WARN`, `INFO`, `DEBUG`, and `TRACE`. INFO should remain readable and focus on lifecycle and important state changes. Detailed implementation diagnostics belong at DEBUG, while raw HID, Bluetooth, and transport traces belong at TRACE and must be explicitly enabled.
 
-Logs should prefer structured fields. Daemon filtering will use standard `RUST_LOG` / tracing environment filters so targeted diagnostics can be enabled without recompiling.
+Logs should prefer structured fields. Daemon filtering uses standard `RUST_LOG` / tracing environment filters so targeted diagnostics can be enabled without recompiling.
+
+The implemented default is INFO, with filtered stderr diagnostics retained alongside
+journald. Journal setup failure warns and continues; logging never changes operation
+errors or daemon availability. See the [delivery policy](../development/README.md#daemon-logging).
+No successful configuration/state/hardware initialization is logged for placeholder
+stages. Service packaging/environment and stderr forwarding policy remain deferred.
 
 The CLI remains quiet during normal operation. Results go to stdout; errors, warnings, and diagnostics go to stderr. Increased verbosity must not alter or contaminate machine-readable stdout.
 

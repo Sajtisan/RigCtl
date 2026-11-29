@@ -313,8 +313,8 @@ The current lifecycle implementation lives in the daemon library, with a thin
 Tokio executable entry point. Production startup registers SIGINT and SIGTERM
 handlers before binding the socket. Tests can provide an explicit runtime directory
 and an injected shutdown future without modifying global environment variables.
-Logging, configuration, state restoration, and individual subsystem initialization
-are placeholders for their separate implementations. The skeleton binds the IPC
+Logging is installed before signal registration. Configuration, state restoration,
+and individual subsystem initialization remain placeholders. The skeleton binds the IPC
 listener but does not yet accept or dispatch requests.
 
 Orderly shutdown closes the listener and removes the socket only if its filesystem
@@ -1535,7 +1535,7 @@ The daemon uses the conventional levels with the following RigCtl meanings:
 - `DEBUG`: implementation detail useful for diagnosing device selection, backend calls, validation, and state transitions;
 - `TRACE`: very detailed protocol activity, including raw HID or Bluetooth research traffic when explicitly enabled.
 
-Normal `INFO` startup logging must be sufficient to diagnose which configuration was loaded, which backends initialized, and which expected devices are available without flooding the journal during idle operation.
+As those stages are implemented, normal `INFO` startup logging must be sufficient to diagnose which configuration was loaded, which backends initialized, and which expected devices are available without flooding the journal during idle operation.
 
 Structured fields are preferred over details embedded only in free-form messages. Useful fields may include `subsystem`, `operation`, `device_kind`, `profile`, `backend`, `error_code`, and elapsed time. Hardware identifiers should appear only at `DEBUG` or `TRACE` when they materially help diagnosis.
 
@@ -1548,7 +1548,13 @@ RUST_LOG=debug rigctld
 RUST_LOG=rigctld::mouse=trace,rigctld=info rigctld
 ```
 
-A systemd user-service override may set `RUST_LOG` for persistent troubleshooting. The exact default filter and packaged override instructions remain to be finalized.
+The implemented default is INFO. Empty filters also use INFO; invalid/non-Unicode
+filters warn without echoing input and use INFO. Journald events are always mirrored
+to stderr; an unavailable journal warns and does not stop the daemon. Existing
+global subscribers are retained with a warning. See the full
+[initialization and delivery policy](../development/README.md#daemon-logging).
+A future systemd override may set `RUST_LOG`; packaged override instructions,
+restart policy, hardening, and stderr forwarding policy remain separate work.
 
 The CLI is quiet during normal successful operation. Command results go to stdout; errors, warnings, and diagnostics go to stderr. Conceptual `-v` and `-vv` levels may expose progressively more client-side diagnostics, but verbosity must never change or contaminate machine-readable stdout, including `--json` output.
 
