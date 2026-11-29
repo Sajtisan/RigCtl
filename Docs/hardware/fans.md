@@ -11,7 +11,7 @@ and safe fallback decisions before a continuous controller is implemented.
 
 The project explicitly defers fans until the initial foundations and subsystems
 are stable. Future fan requirements must not make the entire user daemon run as
-root. See the [fan plan](../Project_Plan_RigCtl.md#later--fan-controller).
+root. See the [fan plan](../design/project-plan.md#later--fan-controller).
 
 ## Target inventory
 

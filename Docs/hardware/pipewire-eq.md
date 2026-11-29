@@ -12,7 +12,7 @@ behavior across output changes and restarts.
 
 EQ processing runs on the Linux host and is independent of the headset's ANC,
 Off, and Stay-Aware modes. See the
-[audio design](../Technical_Stack_RigCtl.md#audio-subsystem).
+[audio design](../design/technical-stack.md#audio-subsystem).
 
 ## Evaluation environment
 

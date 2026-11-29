@@ -1,5 +1,7 @@
 # Hardware and backend research
 
+[Documentation index](../README.md)
+
 ## Purpose
 
 These notes preserve experiments, protocol evidence, and unresolved questions
@@ -35,7 +37,7 @@ Use these labels for findings rather than treating every note as a specification
 - **Disproved:** A hypothesis failed; retain the result to avoid repeating it.
 - **Not investigated:** No experiment is recorded for this question.
 
-Product choices belong in the [decision log](../Development_Decisions_RigCtl.md).
+Product choices belong in the [decision log](../development/decisions.md).
 Promote a hardware finding into the Technical Stack, capability validation, and
 tests only when the evidence supports that scope.
 

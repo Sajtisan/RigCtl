@@ -12,7 +12,7 @@ reconnect or an external controller changes the headset.
 
 The three-state product model is fixed; its encoding and communication mechanism
 are not. Do not assume Bluetooth LE/GATT or invent identifiers before investigation.
-See the [noise-control design](../Technical_Stack_RigCtl.md#crusher-anc-2-noise-control).
+See the [noise-control design](../design/technical-stack.md#crusher-anc-2-noise-control).
 
 ## Setup and identification
 

@@ -1,8 +1,8 @@
 # RigCtl — Development Decisions
 
 This document records significant development choices and why they were made.
-The [Project Plan](./Project_Plan_RigCtl.md) describes the intended product;
-the [Technical Stack](./Technical_Stack_RigCtl.md) describes its architecture and
+The [Project Plan](../design/project-plan.md) describes the intended product;
+the [Technical Stack](../design/technical-stack.md) describes its architecture and
 contracts. This log preserves the reasoning behind those choices and later changes.
 
 An **accepted** decision is a chosen direction, not evidence that its implementation
@@ -39,13 +39,13 @@ This is not a complete retrospective of every earlier development choice.
 
 | Existing choice | Practical consequence | Source |
 | --- | --- | --- |
-| One user-level `rigctld`, with `rigctl` and a future Quickshell UI as clients | Hardware and application state belong to the daemon; systemd owns its process lifecycle | [Project architecture](./Project_Plan_RigCtl.md#architecture) |
-| Three first-party crates: `rigctl`, `rigctld`, and `rigctl-ipc` | Both executables share data contracts; hardware and socket behavior stay outside the shared crate | [Workspace structure](./Technical_Stack_RigCtl.md#rust-workspace-structure) |
-| Unix stream socket with versioned JSONL messages | CLI and future persistent clients share one local protocol | [IPC](./Project_Plan_RigCtl.md#ipc) |
-| Daemon-owned TOML configuration and profiles, separate from persistent state | Clients request changes over IPC; defaults and last-applied state have distinct meanings | [Configuration](./Project_Plan_RigCtl.md#configuration) |
-| Capability validation before hardware writes, with verification where supported | An invalid complete profile causes zero hardware writes; partial application remains failure | [Mouse hardware safety](./Project_Plan_RigCtl.md#mouse-hardware-safety) |
-| Structured tracing to journald and one public error vocabulary | Diagnostic detail stays separate from the stable client-facing error contract | [Logging and errors](./Project_Plan_RigCtl.md#logging-diagnostics-and-shared-errors) |
-| Mouse, keyboard, and audio are initial subsystems; fans and Quickshell come later | No plugin framework or privileged fan architecture is introduced into the foundation | [Project overview](./Project_Plan_RigCtl.md#overview) |
+| One user-level `rigctld`, with `rigctl` and a future Quickshell UI as clients | Hardware and application state belong to the daemon; systemd owns its process lifecycle | [Project architecture](../design/project-plan.md#architecture) |
+| Three first-party crates: `rigctl`, `rigctld`, and `rigctl-ipc` | Both executables share data contracts; hardware and socket behavior stay outside the shared crate | [Workspace structure](../design/technical-stack.md#rust-workspace-structure) |
+| Unix stream socket with versioned JSONL messages | CLI and future persistent clients share one local protocol | [IPC](../design/project-plan.md#ipc) |
+| Daemon-owned TOML configuration and profiles, separate from persistent state | Clients request changes over IPC; defaults and last-applied state have distinct meanings | [Configuration](../design/project-plan.md#configuration) |
+| Capability validation before hardware writes, with verification where supported | An invalid complete profile causes zero hardware writes; partial application remains failure | [Mouse hardware safety](../design/project-plan.md#mouse-hardware-safety) |
+| Structured tracing to journald and one public error vocabulary | Diagnostic detail stays separate from the stable client-facing error contract | [Logging and errors](../design/project-plan.md#logging-diagnostics-and-shared-errors) |
+| Mouse, keyboard, and audio are initial subsystems; fans and Quickshell come later | No plugin framework or privileged fan architecture is introduced into the foundation | [Project overview](../design/project-plan.md#overview) |
 
 ## Decision index
 
@@ -64,6 +64,7 @@ Later entries identify their own scope.
 | [D007](#d007-report-lifecycle-failures-without-expanding-error-policy) | Report lifecycle failures without expanding error policy | Superseded by D009 |
 | [D008](#d008-focused-reference-documents-and-research-records) | Focused reference documents and research records | Accepted |
 | [D009](#d009-stable-error-data-and-owner-controlled-mappings) | Stable error data and owner-controlled mappings | Accepted |
+| [D010](#d010-independent-daemon-owned-xdg-path-resolution) | Independent daemon-owned XDG path resolution | Accepted |
 
 ## D001 Library-owned lifecycle
 
@@ -85,8 +86,8 @@ subsystem resources have a clear owner in the same daemon process.
 The binary supplies the Tokio runtime and translates the result into a process
 exit status. No additional daemon or crate is introduced.
 
-**References:** [Application](../crates/rigctld/src/app.rs),
-[executable entry point](../crates/rigctld/src/main.rs).
+**References:** [Application](../../crates/rigctld/src/app.rs),
+[executable entry point](../../crates/rigctld/src/main.rs).
 
 ## D002 Bind the listener without request dispatch
 
@@ -136,7 +137,7 @@ when real implementations are added. No generic plugin or lifecycle framework is
 introduced. Their source-code order does not decide which subsystem is developed
 first.
 
-**References:** [Startup stages](../crates/rigctld/src/app.rs),
+**References:** [Startup stages](../../crates/rigctld/src/app.rs),
 [configuration parsing #7](https://github.com/Sajtisan/RigCtl/issues/7),
 [logging #9](https://github.com/Sajtisan/RigCtl/issues/9).
 
@@ -162,9 +163,9 @@ Future blocking backend work must be kept off the runtime thread, or the runtime
 choice revisited. SIGKILL cannot run cleanup; this implementation does not provide
 automatic crash recovery.
 
-**References:** [Signal handling](../crates/rigctld/src/app.rs),
-[runtime entry point](../crates/rigctld/src/main.rs),
-[daemon dependencies](../crates/rigctld/Cargo.toml).
+**References:** [Signal handling](../../crates/rigctld/src/app.rs),
+[runtime entry point](../../crates/rigctld/src/main.rs),
+[daemon dependencies](../../crates/rigctld/Cargo.toml).
 
 ## D005 Inject paths and shutdown for tests
 
@@ -187,8 +188,8 @@ Process tests set XDG variables only for their child process and use bounded wai
 Tokio's timing feature is enabled for tests. Socket tests need an execution
 environment that permits Unix socket operations.
 
-**References:** [Lifecycle tests](../crates/rigctld/tests/app_lifecycle.rs),
-[process tests](../crates/rigctld/tests/daemon_process.rs).
+**References:** [Lifecycle tests](../../crates/rigctld/tests/app_lifecycle.rs),
+[process tests](../../crates/rigctld/tests/daemon_process.rs).
 
 ## D006 Own and clean up the socket
 
@@ -216,8 +217,8 @@ reduce accidental deletion but do not make the separate metadata check and unlin
 atomic against concurrent filesystem changes. Stale-socket recovery and stronger
 concurrent-path handling require separate design if needed.
 
-**References:** [Socket ownership and shutdown](../crates/rigctld/src/ipc/server.rs),
-[cleanup and replacement tests](../crates/rigctld/tests/app_lifecycle.rs).
+**References:** [Socket ownership and shutdown](../../crates/rigctld/src/ipc/server.rs),
+[cleanup and replacement tests](../../crates/rigctld/tests/app_lifecycle.rs).
 
 ## D007 Report lifecycle failures without expanding error policy
 
@@ -240,8 +241,8 @@ Cleanup still runs when the injected shutdown future fails. If both shutdown and
 cleanup fail, the shutdown error takes precedence in the returned result. Typed
 public error mappings and structured daemon diagnostics remain separate work.
 
-**References:** [Application error propagation](../crates/rigctld/src/app.rs),
-[process exit handling](../crates/rigctld/src/main.rs),
+**References:** [Application error propagation](../../crates/rigctld/src/app.rs),
+[process exit handling](../../crates/rigctld/src/main.rs),
 [shared errors #5](https://github.com/Sajtisan/RigCtl/issues/5).
 
 ## D008 Focused reference documents and research records
@@ -270,9 +271,9 @@ subsystem priority, protocol method schema, hardware value range, or backend
 mechanism. Existing technical sections outside the extracted IPC specification
 remain authoritative for their topics.
 
-**References:** [Developer guide](./Development_RigCtl.md),
-[IPC reference](./IPC_RigCtl.md), [hardware research](./hardware/README.md),
-[troubleshooting](./Troubleshooting_RigCtl.md).
+**References:** [Developer guide](./README.md),
+[IPC reference](../design/ipc.md), [hardware research](../hardware/README.md),
+[troubleshooting](./troubleshooting.md).
 
 ## D009 Stable error data and owner-controlled mappings
 
@@ -307,9 +308,45 @@ transport without claiming working production commands. Local `Display`/`Debug`
 errors remain diagnostic APIs and must not be used directly for public replies.
 
 **References:** [Issue #5](https://github.com/Sajtisan/RigCtl/issues/5),
-[shared error data](../crates/rigctl-ipc/src/error.rs),
-[CLI output](../crates/rigctl/src/output.rs),
-[mapping reference](./IPC_RigCtl.md#errors-and-client-output).
+[shared error data](../../crates/rigctl-ipc/src/error.rs),
+[CLI output](../../crates/rigctl/src/output.rs),
+[mapping reference](../design/ipc.md#errors-and-client-output).
+
+## D010 Independent daemon-owned XDG path resolution
+
+**Recorded:** 2026-11-29 · **Status:** Accepted · **Scope:** Issue #6
+
+**Context:** Configuration, profiles, persistent state, and the existing socket
+need a stable layout without making socket startup depend on unrelated bases.
+The shared crate owns wire contracts, while the CLI may locate only its endpoint.
+
+**Decision:** Keep `RigCtlPaths` and `ProfileKind` in `rigctld`. Snapshot environment
+values with an injectable lookup, then resolve each location independently. Use
+absolute XDG overrides; ignore empty/relative configuration/state values and use
+absolute `HOME` for the documented defaults. Preserve Unix path bytes. Return
+shared `internal_error` for unresolved required bases without exposing values.
+Keep the listener's I/O API and public lifecycle mapping unchanged via a narrow
+runtime-error adapter. Keep endpoint-only runtime validation in the client.
+
+**Reasoning:** Lazy, independent resolution avoids an all-or-nothing environment
+requirement. Named accessors distinguish location responsibilities without adding
+storage or parsing. A profile-kind enum limits directories to the three required
+subsystems without introducing profile-name rules or arbitrary path fragments.
+
+**Consequences:** Resolution is lexical, with no filesystem I/O. Listener ownership,
+permissions, shutdown, cleanup, and explicit runtime injection remain unchanged.
+No dependency or IPC contract changes. Missing/empty/relative `XDG_RUNTIME_DIR`
+remains an error: although XDG recommends a replacement runtime directory and
+warning when unset, selecting and securing that replacement is deferred to preserve
+the existing session-runtime contract and issue scope. Base directory security and
+lifetime remain the session's responsibility; file-operation errors remain the
+consumer's responsibility. Configuration parsing, profile filenames/mutation,
+state schemas, and cache/data directories are outside this decision.
+
+**References:** [Issue #6](https://github.com/Sajtisan/RigCtl/issues/6),
+[XDG specification 0.8](https://specifications.freedesktop.org/basedir/latest/),
+[path API and semantics](./README.md#xdg-path-resolution),
+[path tests](../tests/paths.md).
 
 ## Open questions and deferred work
 

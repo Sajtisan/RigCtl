@@ -36,7 +36,7 @@ This plan may change as development progresses based on hardware limitations, re
 Whenever an architectural, scope, stack, or behavior decision is finalized, the affected Markdown documentation should be regenerated so that these documents remain the current source of truth.
 
 Record significant choices and their reasoning in the
-[Development Decisions log](./Development_Decisions_RigCtl.md). Preserve earlier
+[Development Decisions log](../development/decisions.md). Preserve earlier
 decisions when they are superseded so later work can trace why the design changed.
 
 ---
@@ -556,6 +556,11 @@ Noise-control mode and EQ profile are separate settings. Changing an EQ profile 
 
 RigCtl will use human-readable TOML configuration and follow the XDG Base Directory conventions.
 
+The issue #6 implementation supplies daemon-owned, read-only path resolution.
+See [XDG path semantics](../development/README.md#xdg-path-resolution) for empty or
+relative environment values, independent base requirements, and shared errors.
+Parsing and persistence described below remain follow-up work.
+
 The primary configuration file is:
 
 ```text
@@ -631,9 +636,9 @@ Systemd socket activation is not required for the initial version because `rigct
 
 Because `$XDG_RUNTIME_DIR` is session-scoped, the IPC socket will be recreated whenever the daemon starts.
 
-The [IPC reference](./IPC_RigCtl.md) contains the detailed wire contract and
+The [IPC reference](./ipc.md) contains the detailed wire contract and
 distinguishes implemented transport components from future request handling.
-Use the [hardware research notes](./hardware/README.md) to record evidence before
+Use the [hardware research notes](../hardware/README.md) to record evidence before
 promoting device-specific behavior into subsystem requirements.
 
 ---

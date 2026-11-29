@@ -1,7 +1,9 @@
 # RigCtl test documentation
 
+[Documentation index](../README.md)
+
 This directory explains the automated tests currently present in the repository.
-The [Technical Stack testing strategy](../Technical_Stack_RigCtl.md#testing-strategy)
+The [Technical Stack testing strategy](../design/technical-stack.md#testing-strategy)
 also describes future coverage; this guide documents implemented tests only.
 
 ## Running the tests
@@ -29,6 +31,7 @@ Useful commands:
 | --- | --- |
 | `cargo test --workspace -- --list` | List tests without executing their bodies |
 | `cargo test -p rigctl-ipc --test protocol_v1` | Run the shared wire-contract suite |
+| `cargo test -p rigctld --test paths` | Run injected-environment XDG path tests |
 | `cargo test -p rigctld --lib` | Run framing and decoder unit tests |
 | `cargo test -p rigctld --test ipc_server` | Run Unix socket transport tests |
 | `cargo test -p rigctld --test app_lifecycle` | Run application lifecycle tests |
@@ -49,7 +52,7 @@ cargo fmt --all --check
 
 ## Suite map
 
-Inventory verified on 2026-11-29 against the issue #4 lifecycle and issue #5 errors.
+Inventory verified on 2026-11-29 against the issue #4 lifecycle, issue #5 errors, and issue #6 paths.
 The earlier documentation listed lifecycle suites that were omitted from PR #15;
 those suites are now present in the working tree:
 
@@ -60,13 +63,14 @@ those suites are now present in the working tree:
 | `rigctld/src/ipc/codec.rs` | 4 | Unit tests of request decoding | [Protocol and transport](./ipc.md#request-decoding) |
 | `rigctld/tests/ipc_server.rs` | 6 | Transport integration tests using real temporary sockets | [Protocol and transport](./ipc.md#unix-socket-transport) |
 | `rigctld/tests/app_lifecycle.rs` | 12 | Library lifecycle integration tests | [Daemon lifecycle](./daemon-lifecycle.md#application-lifecycle) |
-| `rigctld/tests/daemon_process.rs` | 4 | Child-process integration tests | [Daemon lifecycle](./daemon-lifecycle.md#executable-behavior) |
+| `rigctld/tests/daemon_process.rs` | 5 | Child-process integration tests | [Daemon lifecycle](./daemon-lifecycle.md#executable-behavior) |
 | `rigctl-ipc/tests/errors.rs` | 4 | Error wire contracts, stable vocabulary, optional details and forward compatibility | [Error tests](./errors.md) |
-| `rigctl/src/client.rs` | 2 | Client error boundary unit tests using sockets | [Error tests](./errors.md) |
+| `rigctl/src/client.rs` | 3 | Client error boundary and injected runtime endpoint tests | [Error tests](./errors.md) |
 | `rigctl/tests/errors.rs` | 7 | Mapping, rendering, stream, exit and CLI process tests | [Error tests](./errors.md) |
 | `rigctld/src/ipc/codec.rs` error boundary module | 3 | Typed failure mapping and JSONL error writing | [Error tests](./errors.md) |
 | `rigctld/tests/errors.rs` | 3 | Lifecycle and transport public mapping tests | [Error tests](./errors.md) |
-| **Total** | **58** | | |
+| `rigctld/tests/paths.rs` | 9 | Injected-environment path resolution and filesystem preservation tests | [XDG paths](./paths.md) |
+| **Total** | **69** | | |
 
 Cargo also reports successful targets with zero unit tests or documentation tests;
 these are not additional coverage. The two codec rows describe separate modules
@@ -85,7 +89,7 @@ test. Strings such as `mouse.dpi.get` in fixtures do not cause hardware access.
 
 Current coverage gaps include client-side response correlation and interleaved
 events, real command-to-daemon execution, request dispatch and version-error
-responses, event subscriptions, configuration/state behavior, logging, and hardware
+responses, event subscriptions, configuration parsing/state persistence, logging, and hardware
 backends. There are no hardware-in-the-loop suites yet. More specific limitations
 appear in the suite guides.
 
@@ -107,7 +111,7 @@ appear in the suite guides.
   hardware-independent suite.
 - Update the inventory and scenario tables when adding, removing, or changing a
   test. Record architectural testing decisions in the
-  [development decision log](../Development_Decisions_RigCtl.md).
+  [development decision log](../development/decisions.md).
 
 ## Diagnosing failures
 

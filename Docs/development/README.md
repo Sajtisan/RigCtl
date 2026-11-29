@@ -1,5 +1,7 @@
 # RigCtl developer guide
 
+[Documentation index](../README.md)
+
 ## Purpose and current status
 
 This guide is the starting point for building RigCtl, finding the right code, and
@@ -7,11 +9,11 @@ checking a change. Keeping these steps reproducible makes it easier to return to
 the project or contribute without rediscovering its structure.
 
 The current working tree includes the issue #4 daemon lifecycle and issue #5
-shared error implementations.
+shared error implementations, plus issue #6 XDG path resolution.
 That describes local code, not a released or merged version. The workspace,
 protocol types, transport components, and daemon lifecycle exist. Full command
 parsing,
-production request dispatch, configuration/state handling, logging integration,
+production request dispatch, configuration parsing/state persistence, logging integration,
 hardware backends, and service packaging are unfinished.
 
 ## Development environment
@@ -79,30 +81,76 @@ failures to `2`, and `daemon_unavailable` to `3`. A daemon's `invalid_request` i
 an operation failure (`1`), not a local CLI usage failure. Output write/flush
 failures return `1` in the executable. Transport-to-public conversions never
 copy raw source diagnostics into messages or details. See the
-[error reference](./IPC_RigCtl.md#errors-and-client-output) for the mapping policy.
+[error reference](../design/ipc.md#errors-and-client-output) for the mapping policy.
 
 ## Find the right code
 
 | Area | Location and responsibility |
 | --- | --- |
-| CLI executable | [rigctl main](../crates/rigctl/src/main.rs); placeholder with `--json` and usage-error rendering |
-| Client transport | [client.rs](../crates/rigctl/src/client.rs); connecting, sending requests, receiving responses and events |
-| Daemon executable | [rigctld main](../crates/rigctld/src/main.rs); Tokio runtime and process exit handling |
-| Daemon lifecycle | [app.rs](../crates/rigctld/src/app.rs); startup stages, server ownership, and shutdown |
-| Server transport | [ipc directory](../crates/rigctld/src/ipc/); framing, decoding, listening, connections, and owned-socket cleanup |
-| Shared contracts | [rigctl-ipc](../crates/rigctl-ipc/src/); message shapes and the public error object |
-| Automated tests | [test guide](./tests/README.md); suite layout, commands, and coverage limits |
+| CLI executable | [rigctl main](../../crates/rigctl/src/main.rs); placeholder with `--json` and usage-error rendering |
+| Client transport | [client.rs](../../crates/rigctl/src/client.rs); connecting, sending requests, receiving responses and events |
+| Daemon executable | [rigctld main](../../crates/rigctld/src/main.rs); Tokio runtime and process exit handling |
+| Daemon lifecycle | [app.rs](../../crates/rigctld/src/app.rs); startup stages, server ownership, and shutdown |
+| Daemon paths | [paths.rs](../../crates/rigctld/src/paths.rs); configuration, profiles, state, runtime, and socket path construction |
+| Server transport | [ipc directory](../../crates/rigctld/src/ipc); framing, decoding, listening, connections, and owned-socket cleanup |
+| Shared contracts | [rigctl-ipc](../../crates/rigctl-ipc/src); message shapes and the public error object |
+| Automated tests | [test guide](../tests/README.md); suite layout, commands, and coverage limits |
 | Generated files | `target/`; Cargo binaries and build caches, excluded from Git |
 
 The CLI and daemon both depend on `rigctl-ipc`. The shared crate contains data
 contracts, not socket, configuration, or hardware behavior. Future subsystem
 implementations belong inside `rigctld` initially. See the
-[workspace architecture](./Technical_Stack_RigCtl.md#rust-workspace-structure).
+[workspace architecture](../design/technical-stack.md#rust-workspace-structure).
 
 Startup integration functions currently perform no work for logging,
 configuration, persistent state, or hardware. When implementing one of those
 stages, introduce its error handling and owned resources deliberately; a function
 name alone does not mean the integration exists.
+
+## XDG path resolution
+
+`rigctld::paths::RigCtlPaths::from_environment()` captures the relevant environment.
+`from_env(get)` accepts an injected lookup for deterministic tests. Each accessor
+resolves its own required base, so socket startup does not require `HOME`, a
+configuration root, or a state root. There is no eager all-paths success requirement.
+
+| Accessor | Location |
+| --- | --- |
+| `config_dir()` | `$XDG_CONFIG_HOME/rigctl`, default `$HOME/.config/rigctl` |
+| `config_file()` | `config.toml` beneath the configuration root |
+| `profile_dir(ProfileKind::{Mouse, Keyboard, Audio})` | `profiles/{mouse,keyboard,audio}` beneath the configuration root |
+| `state_dir()` | `$XDG_STATE_HOME/rigctl`, default `$HOME/.local/state/rigctl` |
+| `runtime_dir()` | `$XDG_RUNTIME_DIR/rigctl` |
+| `socket_path()` | `rigctld.sock` beneath the runtime root |
+| `socket_path_in(runtime_dir)` | Socket beneath an explicitly supplied RigCtl runtime directory |
+
+The [XDG specification](https://specifications.freedesktop.org/basedir/latest/)
+requires absolute bases. Unset, empty, or relative configuration/state values use
+the fallback; `HOME` must then be nonempty and absolute. Absolute XDG overrides
+work without `HOME`. Tildes are not expanded. Unix paths retain non-UTF-8 bytes.
+An unset, empty, or relative runtime base fails rather than falling back to the
+working directory or a persistent directory. Requiring runtime environment
+preserves the existing lifecycle contract; a replacement runtime policy is deferred.
+
+Unresolvable required bases return shared `RigCtlError` with `internal_error`, a
+controlled message identifying the required variable, and no environment values.
+The existing I/O listener API adapts runtime resolution failure into a local I/O
+error; the lifecycle boundary retains its existing public `internal_error` mapping.
+Filesystem permission and bind errors still follow the existing lifecycle mappings.
+The client only resolves its connection endpoint, rejects unusable runtime bases
+as `daemon_unavailable`, and has no configuration/state path access.
+
+Resolution performs no filesystem reads, writes, directory creation, permission
+changes, canonicalization, or existence checks. A resolved path is not a promise
+that it exists or is accessible; the eventual file operation must handle that.
+Profile helpers return directories only; profile filenames and validation are
+future work. No cache/data directory, parser, state schema, or persistence is added.
+
+`IpcServer` still owns runtime-directory creation, mode `0700`, socket binding,
+mode `0600`, listener lifetime, and socket cleanup. Explicit `Application::start`
+and `IpcServer::bind` runtime injection remains available with its original meaning.
+The session runtime base's ownership, mode, filesystem capabilities, and lifetime
+are supplied by the session; resolution does not inspect or repair that base.
 
 ## Validate and review a change
 
@@ -115,25 +163,25 @@ git status --short
 ```
 
 Use `cargo fmt --all` when intentionally formatting changed Rust code. Consult
-the [suite guide](./tests/README.md) for focused test commands and sandbox/socket
+the [suite guide](../tests/README.md) for focused test commands and sandbox/socket
 requirements. Behavioral changes should have tests that exercise their observable
 contract, including relevant failure paths.
 
 Review both tracked and new files before committing; `git diff` alone omits the
 contents of untracked files. Update the appropriate reference document and the
-[decision log](./Development_Decisions_RigCtl.md) when a significant choice changes.
+[decision log](./decisions.md) when a significant choice changes.
 Committing and publishing are separate actions from implementation and validation.
 
 ## Where documentation belongs
 
 | Information | Home |
 | --- | --- |
-| Product scope and direction | [Project Plan](./Project_Plan_RigCtl.md) |
-| Architecture, ownership, and selected technology | [Technical Stack](./Technical_Stack_RigCtl.md) |
-| Wire protocol and future method contracts | [IPC reference](./IPC_RigCtl.md) |
-| Reasons and tradeoffs behind significant decisions | [Development Decisions](./Development_Decisions_RigCtl.md) |
-| Experiments, evidence, and unverified device behavior | [Hardware research](./hardware/README.md) |
-| Symptoms, diagnosis, and recovery | [Troubleshooting](./Troubleshooting_RigCtl.md) |
+| Product scope and direction | [Project Plan](../design/project-plan.md) |
+| Architecture, ownership, and selected technology | [Technical Stack](../design/technical-stack.md) |
+| Wire protocol and future method contracts | [IPC reference](../design/ipc.md) |
+| Reasons and tradeoffs behind significant decisions | [Development Decisions](./decisions.md) |
+| Experiments, evidence, and unverified device behavior | [Hardware research](../hardware/README.md) |
+| Symptoms, diagnosis, and recovery | [Troubleshooting](./troubleshooting.md) |
 
 ## Sections to grow as implementation progresses
 

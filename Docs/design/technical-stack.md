@@ -335,7 +335,7 @@ RigCtl uses a Unix domain stream socket with UTF-8 JSONL and versioned shared
 contracts. The standard endpoint is `$XDG_RUNTIME_DIR/rigctl/rigctld.sock`.
 `rigctld` owns the endpoint; the CLI and future Quickshell UI are clients.
 
-The complete specification now lives in the [IPC reference](./IPC_RigCtl.md):
+The complete specification now lives in the [IPC reference](./ipc.md):
 transport and permissions, request/response/event envelopes, IDs and versions,
 connection behavior, protocol failures, and the planned method vocabulary.
 That reference distinguishes implemented library components from future daemon
@@ -363,6 +363,12 @@ persistent runtime state
 Global configuration and profiles are user-authored documents under the XDG configuration root. Runtime state that must survive daemon restarts but is not configuration belongs under the XDG state root.
 
 ### Filesystem layout
+
+Path resolution is implemented by daemon-owned `rigctld::paths::RigCtlPaths`.
+See [XDG path semantics and API](../development/README.md#xdg-path-resolution)
+for environment edge cases, independent resolution, and error behavior. Resolution
+is lexical and performs no filesystem I/O; parsing and persistence remain future work.
+
 
 The primary configuration file is:
 
@@ -1163,7 +1169,11 @@ This is especially relevant to the Ajazz keyboard.
 
 ### XDG
 
-RigCtl will follow XDG Base Directory conventions.
+RigCtl follows the [XDG Base Directory Specification 0.8](https://specifications.freedesktop.org/basedir/latest/)
+for configuration/state defaults and absolute environment paths. Empty or relative
+configuration/state values use the documented defaults; those defaults require an
+absolute `HOME`. Runtime resolution requires an absolute `XDG_RUNTIME_DIR` and
+has no replacement-directory policy (see decision D010).
 
 Configuration uses:
 
@@ -1315,16 +1325,20 @@ RigCtl/
 │           ├── event.rs
 │           └── version.rs
 │
-├── docs/
-│   ├── architecture.md
-│   ├── technical-stack.md
-│   ├── configuration.md
-│   ├── ipc.md
-│   ├── development.md
-│   └── hardware/
-│       ├── mouse.md
-│       ├── keyboard.md
-│       └── audio.md
+├── Docs/
+│   ├── README.md
+│   ├── design/
+│   │   ├── project-plan.md
+│   │   ├── technical-stack.md
+│   │   └── ipc.md
+│   ├── development/
+│   │   ├── README.md
+│   │   ├── decisions.md
+│   │   └── troubleshooting.md
+│   ├── hardware/
+│   │   └── ...
+│   └── tests/
+│       └── ...
 │
 ├── packaging/
 │   ├── systemd/
@@ -1625,7 +1639,7 @@ The JSON envelope, `error.code`, and exit-code meanings are stable machine-facin
 Testing is required throughout the project.
 
 For commands, implemented test scenarios, and current coverage limitations, see
-the [test documentation](./tests/README.md). The strategy below includes planned
+the [test documentation](../tests/README.md). The strategy below includes planned
 coverage that is not implemented yet.
 
 ### Unit tests
