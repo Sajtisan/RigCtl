@@ -61,8 +61,9 @@ Later entries identify their own scope.
 | [D004](#d004-asynchronous-waiting-and-process-signals) | Asynchronous waiting and process signals | Accepted |
 | [D005](#d005-inject-paths-and-shutdown-for-tests) | Inject paths and shutdown for tests | Accepted |
 | [D006](#d006-own-and-clean-up-the-socket) | Own and clean up the socket | Accepted |
-| [D007](#d007-report-lifecycle-failures-without-expanding-error-policy) | Report lifecycle failures without expanding error policy | Accepted |
+| [D007](#d007-report-lifecycle-failures-without-expanding-error-policy) | Report lifecycle failures without expanding error policy | Superseded by D009 |
 | [D008](#d008-focused-reference-documents-and-research-records) | Focused reference documents and research records | Accepted |
+| [D009](#d009-stable-error-data-and-owner-controlled-mappings) | Stable error data and owner-controlled mappings | Accepted |
 
 ## D001 Library-owned lifecycle
 
@@ -220,7 +221,7 @@ concurrent-path handling require separate design if needed.
 
 ## D007 Report lifecycle failures without expanding error policy
 
-**Recorded:** 2026-10-22 · **Status:** Accepted · **Scope:** Issue #4
+**Recorded:** 2026-10-22 · **Status:** Superseded by [D009](#d009-stable-error-data-and-owner-controlled-mappings) · **Scope:** Issue #4
 
 **Context:** Startup and shutdown failures must reach the caller, while the complete
 shared error policy belongs to issue #5.
@@ -272,6 +273,43 @@ remain authoritative for their topics.
 **References:** [Developer guide](./Development_RigCtl.md),
 [IPC reference](./IPC_RigCtl.md), [hardware research](./hardware/README.md),
 [troubleshooting](./Troubleshooting_RigCtl.md).
+
+## D009 Stable error data and owner-controlled mappings
+
+**Recorded:** 2026-11-29 · **Status:** Accepted · **Scope:** Issue #5
+
+**Context:** Protocol v1 already carries string-valued errors. A closed enum would
+reject future codes and change the existing Rust field/constructor contract.
+Transport errors also contain implementation details unsuitable for public output.
+
+**Decision:** Add named constants for the documented vocabulary in `rigctl-ipc`,
+retaining `RigCtlError` and existing Serde behavior (including null details as
+absence on input). Keep explicit safe conversions in client/server transport and
+daemon application code. Do not introduce a blanket `From<io::Error>` in the
+shared crate: a missing socket and a missing internal file mean different things.
+The executable-facing daemon `run()` returns shared errors; lower-level lifecycle
+operations retain local I/O diagnostics. This extends D001 and supersedes D007's
+plain executable diagnostics; daemon failures still exit `1`.
+
+**Reasoning:** String constants stabilize known vocabulary without restricting
+forward compatibility. Kind/variant-based mapping avoids leaking raw source text.
+Typed request framing errors retain permission/timeout semantics previously lost
+by stringification. JSON output preserves public errors and optional details;
+human output uses only their concise message. Future backends must supply safe
+context deliberately rather than passing raw diagnostics to constructors.
+
+**Consequences:** CLI presentation and exits live in `rigctl::output`, with usage
+classified independently from operation failures. Only `--json` handling and usage
+rejection are wired into the placeholder executable; no commands, request loop,
+hardware abstraction, logging, retry or timeout policy is added. Full CLI parsing
+with clap remains deferred. Tests cover the reusable operation path and client
+transport without claiming working production commands. Local `Display`/`Debug`
+errors remain diagnostic APIs and must not be used directly for public replies.
+
+**References:** [Issue #5](https://github.com/Sajtisan/RigCtl/issues/5),
+[shared error data](../crates/rigctl-ipc/src/error.rs),
+[CLI output](../crates/rigctl/src/output.rs),
+[mapping reference](./IPC_RigCtl.md#errors-and-client-output).
 
 ## Open questions and deferred work
 

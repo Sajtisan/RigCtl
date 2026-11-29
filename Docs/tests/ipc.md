@@ -28,9 +28,9 @@ original; explicit JSON comparisons also catch accidental wire-format changes.
 | `request_params_must_be_an_object` | Array-valued params fail deserialization |
 
 **Limits:** The version-constant assertion does not test rejection of unsupported
-versions by a running server. Present optional error details, the full error-code
-vocabulary, request-ID numeric boundaries, and every malformed-envelope combination
-are not covered by this suite.
+versions by a running server. Present optional details and the full error-code
+vocabulary are covered by the separate [error suite](./errors.md). Request-ID
+numeric boundaries and every malformed-envelope combination remain untested.
 
 ## JSONL framing
 
@@ -74,9 +74,10 @@ These four tests pass in-memory JSONL input through the request reader.
 | `clean_disconnect_returns_none` | Empty input yields no request rather than an error |
 
 **Limits:** Decoding does not dispatch methods or validate their parameters against
-hardware capabilities. The response writer has no dedicated unit tests for its
-serialization, write-error, or oversize-response branches; a successful response
-write is exercised by the transport integration suite.
+hardware capabilities. The error boundary module separately checks typed read
+failures and a mapped JSONL error response. Actual response write-error and
+oversize-response branches are not injected; their variant-to-public conversions
+are covered by the mapping suite. Success writing is covered by transport tests.
 
 ## Unix socket transport
 

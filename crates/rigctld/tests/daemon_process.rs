@@ -119,7 +119,10 @@ fn missing_runtime_environment_exits_with_failure() {
     let output = daemon.wait_exit();
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(output.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("XDG_RUNTIME_DIR"));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("XDG_RUNTIME_DIR"));
+    assert!(stderr.contains("internal_error"));
+    assert!(!stderr.contains("os error"));
 }
 
 #[test]
@@ -128,6 +131,9 @@ fn occupied_socket_path_exits_with_failure_without_deleting_file() {
     let output = daemon.wait_exit();
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(output.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("starting IPC server"));
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("starting IPC server"));
+    assert!(stderr.contains("conflict"));
+    assert!(!stderr.contains("os error"));
     assert_eq!(fs::read_to_string(daemon.socket()).unwrap(), "keep me");
 }

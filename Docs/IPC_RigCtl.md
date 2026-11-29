@@ -22,10 +22,10 @@ lifecycle implementation. It does not imply a released or merged feature.
 | --- | --- |
 | Shared message types | Request, success/error response, event, version constant, and error object are implemented in `rigctl-ipc` |
 | Daemon transport components | Binding, accepting streams, JSONL framing, request decoding, and response writing are implemented as library operations |
-| Client transport library | Sending requests, matching responses by ID, and buffering interleaved events are implemented; these client behaviors have no dedicated automated tests yet |
+| Client transport library | Sending requests, matching responses by ID, and buffering interleaved events are implemented; error-response decoding has socket-pair coverage, while out-of-order correlation and event buffering remain untested |
 | Production daemon | Binds and owns the listener, then waits for shutdown; it does not call the accept/read/dispatch operations |
 | Methods and subscriptions | No production methods, subscription handler, or event producer is implemented |
-| User-facing CLI | Executable placeholder; it does not yet drive the client library through commands |
+| User-facing CLI | Placeholder with `--json` and usage-error rendering; reusable output/exit policy exists, but commands do not drive the client library yet |
 
 All method names and event exchanges below describe the intended protocol. They
 are not working commands against the current daemon. Pretty-printed JSON is shown
@@ -360,14 +360,52 @@ implemented; this skeleton does not invent those policies.
 
 The response envelope above uses the shared error object. The initial code
 vocabulary and meanings remain documented in the
-[Error Model](./Technical_Stack_RigCtl.md#error-model). Current Rust error codes are
-strings; a complete typed vocabulary and mapping policy are unfinished.
+[Error Model](./Technical_Stack_RigCtl.md#error-model). `rigctl-ipc::error_codes`
+provides constants for all 15 initial codes. `RigCtlError` retains its string
+`code` and `message`, plus optional object-shaped `details`, preserving the v1
+wire format and allowing unknown future codes to round-trip. Serialization omits
+absent details. For compatibility, deserialization still accepts `details: null`
+as absence; other non-object values are rejected. No optional detail key is
+required by the current foundation.
 
-IPC responses and CLI output are different contracts. A future CLI prints the
-requested successful object directly in JSON mode rather than echoing the full
-IPC response envelope. See the
-[CLI output contract](./Technical_Stack_RigCtl.md#output-contract); that rendering
-is not implemented by the current executable.
+Mappings belong to the owning crate, not the data-contract crate:
+
+| Boundary | Public mapping |
+| --- | --- |
+| Client missing/refused socket, missing XDG runtime base, EOF or disconnected stream | `daemon_unavailable` |
+| Client/server IPC permission denial or timeout | `permission_denied` / `timeout` |
+| Other client/server communication I/O | `transport_error` |
+| Malformed messages or oversized request/client message | `invalid_request` |
+| Server incomplete request frame | `transport_error` |
+| Server response serialization or size failure | `internal_error` |
+| Daemon lifecycle permission denial, timeout, occupied path | `permission_denied`, `timeout`, `conflict` |
+| Other daemon lifecycle failures | `internal_error` |
+
+Mappings inspect error kinds/variants and use controlled messages, never source
+`Display`/`Debug` text or raw backend objects. Low-level Rust APIs retain local
+diagnostics. `rigctld::run()` now returns `Result<(), RigCtlError>`; the lower-level
+`Application` methods retain `io::Result` for lifecycle control and inspection.
+`RequestReadError` preserves typed I/O, oversize and EOF causes instead of
+flattening them into strings; its legacy `Frame(String)` variant remains available
+for callers. No wire shape changes. Decode failure conversion does not authorize
+an error response without a recoverable request ID; connection policy and dispatch
+remain future work. `protocol_mismatch` is reserved for unsupported IPC versions;
+version validation is not newly implemented here.
+
+IPC responses and CLI output are different contracts. `rigctl::output::Output`
+prints successful objects directly in JSON mode and errors as `{"error":...}`,
+including unchanged optional details and unknown codes. Human mode prints
+`Error: <message>`. Success uses stdout; failures use stderr. CLI usage is a
+separate local classification (`2`), while daemon `invalid_request` is an
+operation failure (`1`). `daemon_unavailable` maps to `3`; other public codes,
+including future unknown codes, map to `1`. Success maps to `0`.
+
+The executable currently uses this path only for its placeholder result and usage
+errors with optional `--json`; real commands and client dispatch do not exist yet.
+Hardware-specific mappings, retry/timeout policies, logging and recovery are not
+implemented. Future backends must construct safe public context at their owning
+boundary and keep raw errors local. Partial application remains failure; optional
+rollback context must not imply transactional behavior.
 
 ## Tests and open work
 

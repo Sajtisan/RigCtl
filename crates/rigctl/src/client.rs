@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use rigctl_ipc::{Event, Request, RequestId, Response};
+use rigctl_ipc::{Event, Request, RequestId, Response, RigCtlError, error_codes};
 use serde_json::Value;
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
@@ -66,6 +66,44 @@ impl From<serde_json::Error> for IpcClientError {
     fn from(error: serde_json::Error) -> Self {
         Self::Json(error)
     }
+}
+
+// Explicit boundary conversion: raw transport diagnostics remain local.
+impl From<&IpcClientError> for RigCtlError {
+    fn from(error: &IpcClientError) -> Self {
+        use error_codes::*;
+        let (code, message) = match error {
+            IpcClientError::DaemonUnavailable(_) | IpcClientError::UnexpectedEof => {
+                (DAEMON_UNAVAILABLE, "RigCtl daemon is unavailable")
+            }
+            IpcClientError::Io(error) => return public_io_error(error),
+            IpcClientError::Json(_) | IpcClientError::UnexpectedMessageType(_) => {
+                (INVALID_REQUEST, "Invalid IPC message")
+            }
+            IpcClientError::MessageTooLarge => {
+                (INVALID_REQUEST, "IPC message exceeds the 1 MiB limit")
+            }
+        };
+        Self::new(code, message)
+    }
+}
+
+fn public_io_error(error: &io::Error) -> RigCtlError {
+    use error_codes::*;
+
+    let (code, message) = match error.kind() {
+        io::ErrorKind::PermissionDenied => (
+            PERMISSION_DENIED,
+            "Permission denied communicating with the daemon",
+        ),
+        io::ErrorKind::TimedOut => (TIMEOUT, "Daemon communication timed out"),
+        io::ErrorKind::BrokenPipe
+        | io::ErrorKind::ConnectionReset
+        | io::ErrorKind::ConnectionAborted
+        | io::ErrorKind::NotConnected => (DAEMON_UNAVAILABLE, "RigCtl daemon disconnected"),
+        _ => (TRANSPORT_ERROR, "Daemon communication failed"),
+    };
+    RigCtlError::new(code, message)
 }
 
 pub struct IpcClient {
@@ -188,7 +226,7 @@ fn response_id(response: &Response) -> RequestId {
 
 fn default_socket_path() -> Result<PathBuf, IpcClientError> {
     let xdg_runtime_dir = env::var_os("XDG_RUNTIME_DIR").ok_or_else(|| {
-        IpcClientError::Io(io::Error::new(
+        IpcClientError::DaemonUnavailable(io::Error::new(
             io::ErrorKind::NotFound,
             "XDG_RUNTIME_DIR is not set",
         ))
@@ -236,5 +274,78 @@ where
 
         frame.extend_from_slice(available);
         reader.consume(consumed);
+    }
+}
+
+#[cfg(test)]
+mod error_boundary_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn missing_socket_maps_to_daemon_unavailable() {
+        // A path beneath a regular file can never contain a socket.
+        let error = match IpcClient::connect("/dev/null/rigctld.sock").await {
+            Ok(_) => panic!("socket must not exist"),
+            Err(error) => error,
+        };
+        // ENOTDIR is a path failure, distinct from a missing socket (ENOENT).
+        assert_eq!(RigCtlError::from(&error).code, error_codes::TRANSPORT_ERROR);
+        let missing = format!(
+            "/tmp/rigctl-absent-{}-{}.sock",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        );
+        let error = match IpcClient::connect(missing).await {
+            Ok(_) => panic!("socket must not exist"),
+            Err(error) => error,
+        };
+        assert_eq!(
+            RigCtlError::from(&error).code,
+            error_codes::DAEMON_UNAVAILABLE
+        );
+    }
+
+    #[tokio::test]
+    async fn daemon_error_survives_client_and_json_rendering() {
+        let (stream, mut peer) = UnixStream::pair().unwrap();
+        let (reader, writer) = stream.into_split();
+        let mut client = IpcClient {
+            reader: BufReader::new(reader),
+            writer,
+            pending_responses: HashMap::new(),
+            pending_events: VecDeque::new(),
+        };
+        let error = RigCtlError::with_details(
+            error_codes::VERIFICATION_FAILED,
+            "Read-back did not match",
+            serde_json::json!({"applied":true,"rollback":"unavailable"})
+                .as_object()
+                .unwrap()
+                .clone(),
+        );
+        let response = rigctl_ipc::ErrorResponse::new(42, error.clone());
+        let mut wire = serde_json::to_vec(&response).unwrap();
+        wire.push(b'\n');
+        peer.write_all(&wire).await.unwrap();
+        drop(peer); // A regression must fail on EOF rather than wait forever.
+        let received = client.receive_response(42).await.unwrap();
+        let Response::Error(received) = received else {
+            panic!("partial application must remain failure")
+        };
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        assert_eq!(
+            crate::output::Output::new(&mut stdout, &mut stderr, true)
+                .finish(Err(received.error.into()), "unused")
+                .unwrap(),
+            1
+        );
+        assert!(stdout.is_empty());
+        assert_eq!(
+            serde_json::from_slice::<Value>(&stderr).unwrap(),
+            serde_json::json!({"error":error})
+        );
     }
 }

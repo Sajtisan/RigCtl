@@ -6,9 +6,11 @@ This guide is the starting point for building RigCtl, finding the right code, an
 checking a change. Keeping these steps reproducible makes it easier to return to
 the project or contribute without rediscovering its structure.
 
-The current working tree includes the issue #4 daemon lifecycle implementation.
+The current working tree includes the issue #4 daemon lifecycle and issue #5
+shared error implementations.
 That describes local code, not a released or merged version. The workspace,
-protocol types, transport components, and daemon lifecycle exist. Command parsing,
+protocol types, transport components, and daemon lifecycle exist. Full command
+parsing,
 production request dispatch, configuration/state handling, logging integration,
 hardware backends, and service packaging are unfinished.
 
@@ -63,14 +65,27 @@ remain. Inspect them if needed; this example does not automatically delete them.
 The temporary override applies to that command only.
 
 The listener does not yet accept or dispatch requests. A socket file existing
-does not mean commands can be served. Likewise, `cargo run -p rigctl` currently
-prints `rigctl`; the proposed CLI command hierarchy is not implemented.
+does not mean commands can be served. `cargo run -p rigctl` still prints `rigctl`;
+`cargo run -p rigctl -- --json`
+prints the placeholder object `{"name":"rigctl"}`. Other arguments produce a
+concise usage error on stderr and exit `2`; with `--json` the error is
+`{"error":{"code":"invalid_request","message":"..."}}`. This minimal flag
+handling does not implement the planned command hierarchy, help/version options,
+or a connection to the daemon. Full parsing remains future work using clap.
+
+The reusable `rigctl::output` path writes successful data directly to stdout,
+errors to stderr, and maps success to `0`, operation failures to `1`, CLI usage
+failures to `2`, and `daemon_unavailable` to `3`. A daemon's `invalid_request` is
+an operation failure (`1`), not a local CLI usage failure. Output write/flush
+failures return `1` in the executable. Transport-to-public conversions never
+copy raw source diagnostics into messages or details. See the
+[error reference](./IPC_RigCtl.md#errors-and-client-output) for the mapping policy.
 
 ## Find the right code
 
 | Area | Location and responsibility |
 | --- | --- |
-| CLI executable | [rigctl main](../crates/rigctl/src/main.rs); currently a placeholder |
+| CLI executable | [rigctl main](../crates/rigctl/src/main.rs); placeholder with `--json` and usage-error rendering |
 | Client transport | [client.rs](../crates/rigctl/src/client.rs); connecting, sending requests, receiving responses and events |
 | Daemon executable | [rigctld main](../crates/rigctld/src/main.rs); Tokio runtime and process exit handling |
 | Daemon lifecycle | [app.rs](../crates/rigctld/src/app.rs); startup stages, server ownership, and shutdown |
