@@ -10,11 +10,11 @@ the project or contribute without rediscovering its structure.
 
 The current working tree includes the issue #4 daemon lifecycle and issue #5
 shared error implementations, issue #6 XDG path resolution, and issue #7
-global/mouse structural parsing, plus issue #8 intentional safe replacement.
+global/mouse structural parsing, plus issue #8 intentional safe replacement and issue #9 tracing/journald logging.
 That describes local code, not a released or merged version. The workspace,
 protocol types, transport components, and daemon lifecycle exist. Full command
 parsing,
-production request dispatch, state persistence, logging integration,
+production request dispatch, state persistence,
 hardware backends, and service packaging are unfinished.
 
 ## Development environment
@@ -103,10 +103,74 @@ contracts, not socket, configuration, or hardware behavior. Future subsystem
 implementations belong inside `rigctld` initially. See the
 [workspace architecture](../design/technical-stack.md#rust-workspace-structure).
 
-Startup integration functions currently perform no work for logging,
-configuration, persistent state, or hardware. When implementing one of those
+Startup integration functions currently perform no work for configuration,
+persistent state, or hardware. Production logging is installed before signal
+registration; see [daemon logging](#daemon-logging). When implementing one of those
 stages, introduce its error handling and owned resources deliberately; a function
 name alone does not mean the integration exists.
+
+## Daemon logging
+
+`rigctld::run()` initializes `logging` before signal registration and other startup
+stages. `Application::start`/`start_defaults` emit events through the caller's
+subscriber without changing global logging state; library hosts install their own
+subscriber. Configuration/state/hardware startup hooks still do no work and emit
+no successful initialization events. The bound IPC listener does not serve requests.
+
+The default filter is INFO, including when `RUST_LOG` is absent or empty. Both
+journald and stderr receive the same filtered events. Standard `EnvFilter` syntax
+supports global and targeted verbosity:
+
+```bash
+RUST_LOG=debug cargo run -p rigctld
+RUST_LOG=info,rigctld::app=trace cargo run -p rigctld
+RUST_LOG=warn,rigctld::app=debug cargo run -p rigctld
+```
+
+A target-only filter retains INFO for unmatched modules. Invalid or non-Unicode
+`RUST_LOG` produces a fixed stderr warning and falls back to INFO for the entire
+filter; its supplied value/parser error is never printed. `RUST_LOG=off` disables
+events, but bootstrap warnings and the existing final executable error report
+remain on stderr. Daemon stdout remains empty; CLI results are unchanged.
+
+Journald is the canonical destination. If its socket cannot be opened/probed,
+startup warns directly on stderr and continues with filtered stderr logging.
+`tracing-journald` 0.3.2 ignores send errors after initialization, so stderr is
+always retained as an independent diagnostic copy. This can duplicate entries if
+a future systemd service also forwards stderr to the journal. Delivery is best
+effort; neither destination guarantees retention, and a broken stderr cannot be
+repaired by the daemon. No logging failure is made fatal or changes a returned
+operation error. An existing global subscriber is retained with an unconditional
+stderr warning; that host subscriber then controls event destinations/filtering.
+
+INFO records process startup, successful listener binding, shutdown beginning and
+successful completion. DEBUG explains placeholder startup stages and signal receipt.
+Failures record controlled operation/subsystem context and error classification,
+without formatting arbitrary source errors or paths. Both shutdown-source and
+cleanup failures are logged even though the former retains return precedence.
+Drop cleanup remains best effort and warns on failure. Idle waiting has no loop logs.
+There is no protocol capture; future raw traffic must require explicitly enabled
+TRACE and exclude credentials, pairing material, keys, full configuration, unnecessary
+identifiers, and unrelated traffic even then. No log files/directories, rotation,
+telemetry, uploads, or hardware backends are added.
+
+For a future installed user service named `rigctld`, use:
+
+```bash
+journalctl --user -u rigctld
+journalctl --user -u rigctld -f
+```
+
+No packaged unit is supplied here. For direct terminal runs, use stderr or
+`journalctl -t rigctld` (add `-f` to follow; journal permissions apply).
+Native journal fields include `SYSLOG_IDENTIFIER=rigctld`, `TARGET`, `PRIORITY`,
+and prefixed event fields such as `F_OPERATION`, `F_SUBSYSTEM`, `F_BACKEND`, and
+`F_ERROR_CODE`; `journalctl -o json -t rigctld` exposes them. Service association
+comes from the launching unit, not the syslog identifier. Unit environment,
+restart policy, hardening, and packaging remain separate work.
+
+See [D013](./decisions.md#d013-nonfatal-journal-integration-with-stderr-diagnostics)
+and the [logging test inventory](../tests/logging.md).
 
 ## XDG path resolution
 

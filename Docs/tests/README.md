@@ -36,6 +36,7 @@ Useful commands:
 | `cargo test -p rigctld --test persistence --locked` | Run intentional document replacement tests |
 | `cargo test -p rigctld --test ipc_server` | Run Unix socket transport tests |
 | `cargo test -p rigctld --test app_lifecycle` | Run application lifecycle tests |
+| `cargo test -p rigctld --lib logging::tests --locked` | Run logging tests (real journal probe ignored) |
 | `cargo test -p rigctld --test daemon_process` | Run executable and signal tests |
 
 To inspect one failure with its output and a backtrace:
@@ -53,7 +54,7 @@ cargo fmt --all --check
 
 ## Suite map
 
-Inventory verified on 2026-11-29 against the issue #4 lifecycle, issue #5 errors, and issue #6 paths, issue #7 global/mouse parsing, and issue #8 safe replacement.
+Inventory verified on 2026-11-29 against the issue #4 lifecycle, issue #5 errors, and issue #6 paths, issue #7 global/mouse parsing, and issue #8 safe replacement, and issue #9 logging.
 The earlier documentation listed lifecycle suites that were omitted from PR #15;
 those suites are now present in the working tree:
 
@@ -64,7 +65,7 @@ those suites are now present in the working tree:
 | `rigctld/src/ipc/codec.rs` | 4 | Unit tests of request decoding | [Protocol and transport](./ipc.md#request-decoding) |
 | `rigctld/tests/ipc_server.rs` | 6 | Transport integration tests using real temporary sockets | [Protocol and transport](./ipc.md#unix-socket-transport) |
 | `rigctld/tests/app_lifecycle.rs` | 12 | Library lifecycle integration tests | [Daemon lifecycle](./daemon-lifecycle.md#application-lifecycle) |
-| `rigctld/tests/daemon_process.rs` | 5 | Child-process integration tests | [Daemon lifecycle](./daemon-lifecycle.md#executable-behavior) |
+| `rigctld/tests/daemon_process.rs` | 8 | Child-process integration tests | [Daemon lifecycle](./daemon-lifecycle.md#executable-behavior) |
 | `rigctl-ipc/tests/errors.rs` | 4 | Error wire contracts, stable vocabulary, optional details and forward compatibility | [Error tests](./errors.md) |
 | `rigctl/src/client.rs` | 3 | Client error boundary and injected runtime endpoint tests | [Error tests](./errors.md) |
 | `rigctl/tests/errors.rs` | 7 | Mapping, rendering, stream, exit and CLI process tests | [Error tests](./errors.md) |
@@ -75,7 +76,8 @@ those suites are now present in the working tree:
 | `rigctld/tests/config.rs` | 13 | Strict global/mouse schema parsing and read-only loaders | [Configuration](./config.md) |
 | `rigctld/src/persistence.rs` | 4 | Controlled failure injection, ordering, cleanup, temporary names, safe errors | [Configuration](./config.md#safe-replacement-issue-8) |
 | `rigctld/tests/persistence.rs` | 6 | Complete replacement, validation boundaries, permissions, symlinks/hardlinks, real filesystem failures | [Configuration](./config.md#safe-replacement-issue-8) |
-| **Total** | **95** | | |
+| `rigctld/src/logging.rs` | 9 (+1 ignored) | Isolated subscribers, injected journal failure, lifecycle fields/secrets/errors, child global install; separate real-journal probe | [Logging](./logging.md) |
+| **Total** | **107 (+1 ignored)** | | |
 
 Cargo also reports successful targets with zero unit tests or documentation tests;
 these are not additional coverage. The two codec rows describe separate modules
@@ -94,8 +96,9 @@ test. Strings such as `mouse.dpi.get` in fixtures do not cause hardware access.
 
 Current coverage gaps include client-side response correlation and interleaved
 events, real command-to-daemon execution, request dispatch and version-error
-responses, event subscriptions, keyboard/audio schema parsing, state persistence, logging, and hardware
-backends. There are no hardware-in-the-loop suites yet. More specific limitations
+responses, event subscriptions, keyboard/audio schema parsing, state persistence, and hardware
+backends. Installed-service journal association remains untested; see the separate
+[real-journal procedure](./logging.md#separate-real-journal-check). There are no hardware-in-the-loop suites yet. More specific limitations
 appear in the suite guides.
 
 ## Test conventions

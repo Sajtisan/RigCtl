@@ -16,18 +16,24 @@ pub struct Application {
 impl Application {
     /// Start using the session's standard XDG runtime directory.
     pub fn start_defaults() -> io::Result<Self> {
-        initialize_stages();
-        let ipc_server =
-            IpcServer::bind_defaults().map_err(|error| context("starting IPC server", error))?;
-        Ok(Self { ipc_server })
+        Self::start_with(IpcServer::bind_defaults)
     }
 
     /// `runtime_dir` is the RigCtl directory itself, not its XDG parent.
     /// An active Tokio runtime is required to bind the listener.
     pub fn start(runtime_dir: impl AsRef<Path>) -> io::Result<Self> {
+        Self::start_with(|| IpcServer::bind(runtime_dir))
+    }
+
+    fn start_with(bind: impl FnOnce() -> io::Result<IpcServer>) -> io::Result<Self> {
         initialize_stages();
-        let ipc_server =
-            IpcServer::bind(runtime_dir).map_err(|error| context("starting IPC server", error))?;
+        let ipc_server = bind().map_err(startup_error)?;
+        tracing::info!(
+            operation = "bind",
+            subsystem = "ipc",
+            backend = "unix_socket",
+            "IPC listener bound; request dispatch not implemented"
+        );
         Ok(Self { ipc_server })
     }
 
@@ -42,18 +48,46 @@ impl Application {
         F: Future<Output = io::Result<()>>,
     {
         let shutdown_result = shutdown.await;
+        tracing::info!(
+            operation = "shutdown",
+            subsystem = "daemon",
+            "Daemon shutting down"
+        );
+        if let Err(error) = &shutdown_result {
+            log_failure("wait_for_shutdown", "daemon", error);
+        }
         let cleanup_result = self.ipc_server.shutdown();
+        if let Err(error) = &cleanup_result {
+            log_failure("cleanup", "ipc", error);
+        }
+        if shutdown_result.is_ok() && cleanup_result.is_ok() {
+            tracing::info!(
+                operation = "shutdown",
+                subsystem = "daemon",
+                "Daemon stopped"
+            );
+        }
         // Cleanup must run even when the shutdown source reports an error.
         shutdown_result.and(cleanup_result)
     }
 }
 
 pub async fn run() -> Result<(), RigCtlError> {
+    crate::logging::initialize();
+    tracing::info!(
+        operation = "startup",
+        subsystem = "daemon",
+        "Daemon starting"
+    );
     // Register both handlers before exposing the listener to clients.
-    let mut interrupt = signal(SignalKind::interrupt())
-        .map_err(|error| public_lifecycle_error("registering SIGINT handler", &error))?;
-    let mut terminate = signal(SignalKind::terminate())
-        .map_err(|error| public_lifecycle_error("registering SIGTERM handler", &error))?;
+    let mut interrupt = signal(SignalKind::interrupt()).map_err(|error| {
+        log_failure("register_sigint", "daemon", &error);
+        public_lifecycle_error("registering SIGINT handler", &error)
+    })?;
+    let mut terminate = signal(SignalKind::terminate()).map_err(|error| {
+        log_failure("register_sigterm", "daemon", &error);
+        public_lifecycle_error("registering SIGTERM handler", &error)
+    })?;
 
     let app = Application::start_defaults().map_err(|error| {
         public_lifecycle_error(
@@ -66,6 +100,11 @@ pub async fn run() -> Result<(), RigCtlError> {
             received = interrupt.recv() => received,
             received = terminate.recv() => received,
         };
+        tracing::debug!(
+            operation = "receive_signal",
+            subsystem = "daemon",
+            "Shutdown signal received"
+        );
         received.ok_or_else(|| io::Error::other("shutdown signal stream closed"))
     })
     .await
@@ -73,8 +112,12 @@ pub async fn run() -> Result<(), RigCtlError> {
 }
 
 fn initialize_stages() {
+    tracing::debug!(
+        operation = "initialize_stages",
+        subsystem = "daemon",
+        "Configuration, state, and hardware startup stages remain placeholders"
+    );
     initialize_application();
-    initialize_logging();
     load_configuration();
     restore_persistent_state();
     initialize_mouse();
@@ -85,12 +128,23 @@ fn initialize_stages() {
 // These stages are deliberately no-ops until their respective issues supply
 // fallible initialization and resources owned by Application.
 fn initialize_application() {}
-fn initialize_logging() {}
 fn load_configuration() {}
 fn restore_persistent_state() {}
 fn initialize_mouse() {}
 fn initialize_keyboard() {}
 fn initialize_audio() {}
+
+fn startup_error(error: io::Error) -> io::Error {
+    log_failure("bind", "ipc", &error);
+    context("starting IPC server", error)
+}
+
+// Only controlled context and error classifications are logged, never source
+// Display/Debug text, paths, configuration, or protocol payloads.
+fn log_failure(operation: &'static str, subsystem: &'static str, error: &io::Error) {
+    let public = public_lifecycle_error(operation, error);
+    tracing::error!(operation, subsystem, error_code = %public.code, error_kind = ?error.kind(), "Daemon operation failed");
+}
 
 fn context(operation: &str, error: io::Error) -> io::Error {
     io::Error::new(error.kind(), format!("{operation}: {error}"))

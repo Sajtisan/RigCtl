@@ -83,7 +83,7 @@ The initial target environment is **Omarchy / Arch Linux**.
 Planned Linux integration includes:
 
 - `systemd --user` for `rigctld`;
-- `journald` for daemon logging;
+- `journald` for daemon logging (implemented with tracing and stderr diagnostics);
 - XDG Base Directory conventions;
 - D-Bus for OpenRazer;
 - USB/HID for keyboard communication;

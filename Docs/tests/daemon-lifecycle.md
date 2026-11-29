@@ -62,7 +62,7 @@ depending on permission checks that a privileged process could bypass.
   be inferred from tests of ordinary resource drops or Tokio task cancellation.
 - Signal-registration failure and the socket-permission-setting failure path have
   no dedicated injected-failure tests. Combined shutdown and cleanup failure
-  precedence is also not directly tested.
+  precedence is covered by the [logging suite](./logging.md).
 
 ## Executable behavior
 
@@ -72,7 +72,7 @@ depending on permission checks that a privileged process could bypass.
 cargo test -p rigctld --test daemon_process
 ```
 
-These five tests launch the actual daemon binary using Cargo's
+These eight tests launch the actual daemon binary using Cargo's
 `CARGO_BIN_EXE_rigctld` path. They do not require a separately installed executable.
 The test helper captures stdout/stderr and gives the child temporary XDG runtime,
 configuration, and state paths. Startup readiness is observed by waiting for the
@@ -80,9 +80,12 @@ socket pathname while checking that the child remains alive.
 
 | Test | Scenario and expected result |
 | --- | --- |
-| `sigint_shuts_down_cleanly` | Send SIGINT after socket creation; the daemon exits successfully, removes the socket, retains its runtime directory, emits no stdout/stderr, and creates no configuration or state directory |
+| `sigint_shuts_down_cleanly` | Send SIGINT after socket creation; the daemon exits successfully, removes the socket, retains its runtime directory, emits INFO lifecycle diagnostics on stderr and no stdout, and creates no configuration or state directory |
 | `sigterm_shuts_down_cleanly` | Verify the same behavior using SIGTERM, the shutdown signal relevant to the future user service |
 | `missing_runtime_environment_exits_with_failure` | Remove `XDG_RUNTIME_DIR` from the child environment; exit status is `1`, stdout is empty, and stderr identifies the missing variable |
+| `filtering_never_suppresses_the_returned_startup_error` | RUST_LOG=off still preserves final startup error on stderr and exit 1 |
+| `invalid_filter_warns_without_exposing_its_value_or_changing_lifecycle` | Fixed warning and INFO fallback; successful shutdown/socket cleanup and no secret echo |
+| `rust_log_selects_implementation_diagnostics_without_stdout_output` | Global/targeted verbosity selects actual DEBUG diagnostics; stdout remains empty |
 | `socket_startup_does_not_require_config_or_state_bases` | Valid runtime with no HOME, relative config base and empty state base; binds and shuts down successfully |
 | `occupied_socket_path_exits_with_failure_without_deleting_file` | Prepopulate the socket pathname with a regular file; exit status is `1`, stdout is empty, stderr identifies IPC startup failure, and the file contents are preserved |
 
@@ -95,9 +98,9 @@ the child even if the test fails, so a failed assertion does not normally leave 
 daemon process behind.
 
 Readiness here means that the socket has been created; it does not promise request
-service readiness. Output is read after the process exits. The current skeleton
-emits no normal output, so these tests are not stress tests of large diagnostic
-streams.
+service readiness. Output is read after the process exits. Normal diagnostics are finite lifecycle events plus optional bootstrap warnings;
+these tests are not stress tests of large diagnostic streams. See the
+[logging tests](./logging.md) for filtering and delivery policy coverage.
 
 ### Limits
 

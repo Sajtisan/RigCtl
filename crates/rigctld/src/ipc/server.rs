@@ -109,6 +109,8 @@ impl OwnedSocket {
 
 impl Drop for OwnedSocket {
     fn drop(&mut self) {
-        let _ = self.cleanup();
+        if let Err(error) = self.cleanup() {
+            tracing::warn!(operation = "cleanup", subsystem = "ipc", error_kind = ?error.kind(), "Best-effort socket cleanup failed");
+        }
     }
 }
