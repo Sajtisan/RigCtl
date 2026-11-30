@@ -1,0 +1,11 @@
+[Unit]
+Description=RigCtl user daemon
+
+[Service]
+Type=exec
+ExecStart="%h/.local/bin/rigctld"
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

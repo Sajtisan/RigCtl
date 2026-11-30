@@ -14,6 +14,7 @@ planned features and research that still needs evidence.
 
 - [Developer guide](./development/README.md): setup, code navigation, XDG paths, and checks.
 - [Decision log](./development/decisions.md): accepted choices, reasoning, and deferred questions.
+- [Development user service](./development/systemd.md): installation, lifecycle, logs, and removal.
 - [Troubleshooting](./development/troubleshooting.md): symptoms, diagnostics, and recovery.
 
 ## Hardware research
@@ -30,3 +31,5 @@ The [test guide](./tests/README.md) lists suites, commands, and coverage limits:
 - [Shared errors](./tests/errors.md)
 - [XDG paths](./tests/paths.md)
 - [Configuration parsing](./tests/config.md)
+- [Logging](./tests/logging.md)
+- [User service](./tests/systemd.md)

@@ -7,9 +7,9 @@ step. It should prevent repeated debugging work and provide a consistent place t
 record fixes as more features become usable.
 
 Today it covers building and running the daemon lifecycle skeleton. Request
-dispatch, hardware backends, configuration startup integration and a
-systemd service unit are not implemented in the current working tree. Examples of
-future commands elsewhere in the project documents do not establish working CLI
+dispatch, hardware backends, and configuration startup integration are not
+implemented. An initial [development user service](./systemd.md) is available.
+Examples of future commands elsewhere in the project documents do not establish working CLI
 features. See the [developer guide](./README.md) for startup and checks.
 
 ## Collect basic evidence
@@ -26,7 +26,7 @@ printenv XDG_RUNTIME_DIR
 ```
 
 Record the exact command, its exit status, and stderr. Include whether the problem
-occurs in a terminal, test runner, sandbox, or eventually a user service. For a
+occurs in a terminal, test runner, sandbox, or a user service. For a
 build or test failure, include the first relevant error rather than only the final
 summary. Describe local changes because the commit ID alone does not identify an
 uncommitted working tree.
@@ -100,8 +100,9 @@ uses stderr; invalid/non-Unicode `RUST_LOG` uses INFO with a fixed warning. Warn
 do not expose supplied filter values or raw source errors.
 
 **Check:** Read stderr. For terminal runs inspect `journalctl -t rigctld`; installed
-user services can use `journalctl --user -u rigctld` and `-f`. The repository does not
-install that unit. Journal permissions and retention are external to RigCtl.
+user services can use `journalctl --user -u rigctld` and `-f`. The repository supplies
+the unit; [install it explicitly](./systemd.md#build-and-install) before using unit
+selectors. Journal permissions and retention are external to RigCtl.
 
 **Recovery:** Correct `RUST_LOG` or restore the normal session/journal environment.
 Do not create a RigCtl log directory. Stderr remains active even with journald,
@@ -146,6 +147,21 @@ whose filesystem identity does not match the original socket.
 **Recovery:** Investigate the specific filesystem error and remaining object before
 restarting. Do not assume cleanup failure means the daemon is still running.
 
+### The user service fails to execute or reports active without serving commands
+
+**Check:** Use `systemctl --user cat rigctld`, `systemctl --user status rigctld`,
+and `journalctl --user -u rigctld`. The unit executes `$HOME/.local/bin/rigctld`
+without a PATH search. Confirm the installed binary exists and is executable,
+then reload the manager after changing the unit. A terminal's environment is not
+necessarily the manager's environment; inspect `systemctl --user show-environment`
+for `XDG_RUNTIME_DIR` and any inherited `RUST_LOG`.
+
+**Recovery:** Follow the [development installation/update guide](./systemd.md).
+`Type=exec` confirms execution only; active state does not promise request dispatch.
+Native journal and formatted stderr copies of an event are expected under the
+initial [logging policy](./systemd.md#logging-policy). Investigate failures before
+restarting; there is no automatic restart or stale-socket removal policy.
+
 ## Future troubleshooting sections
 
 These sections intentionally have no device-specific fixes yet. Fill them only
@@ -154,7 +170,6 @@ after the relevant behavior and diagnostics can be reproduced.
 | Area | Why the section matters | Add when implemented |
 | --- | --- | --- |
 | Configuration and profiles | Separate syntax/schema failures from missing references and persistence errors | Example diagnostic, affected file, validation command, safe correction, recovery behavior |
-| systemd and journald | Distinguish binary startup problems from service environment or lifecycle policy | Actual unit name/install path, status commands, log commands, expected output, start/stop recovery |
 | OpenRazer mouse | Separate missing hardware, backend availability, capabilities, and read-back mismatch | Verified discovery checks, backend/driver versions, permission diagnosis, operation-specific recovery |
 | Ajazz keyboard | Diagnose interface selection, report errors, and connection-mode differences | Verified device IDs, HID reports, permitted transports, protocol fixtures, recovery limitations |
 | PipeWire EQ | Identify the correct output and distinguish filter setup from profile state | Selected integration mechanism, graph inspection, reconnect behavior, safe bypass/removal |
