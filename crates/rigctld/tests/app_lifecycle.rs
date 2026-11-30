@@ -1,10 +1,12 @@
-use std::{fs, future, io, os::unix::fs::symlink, time::Duration};
+#[path = "support/async_wait.rs"]
+mod async_wait;
+use async_wait::bounded;
+
+use std::{fs, future, io, os::unix::fs::symlink};
 
 use rigctld::Application;
 use tempfile::tempdir;
-use tokio::{net::UnixStream, sync::oneshot, time::timeout};
-
-const DEADLINE: Duration = Duration::from_secs(5);
+use tokio::{net::UnixStream, sync::oneshot};
 
 #[tokio::test]
 async fn waits_for_shutdown_without_hardware_and_cleans_up_for_restart() {
@@ -14,20 +16,29 @@ async fn waits_for_shutdown_without_hardware_and_cleans_up_for_restart() {
     let socket = app.socket_path().to_path_buf();
     let (shutdown, received) = oneshot::channel();
     let (running, started) = oneshot::channel();
-    let task = tokio::spawn(app.run_until(async {
+    let mut tasks = tokio::task::JoinSet::new();
+    let task = tasks.spawn(app.run_until(async {
         running.send(()).unwrap();
         received.await.map_err(io::Error::other)
     }));
     // Observe the shutdown future being polled before checking that it waits.
-    timeout(DEADLINE, started).await.unwrap().unwrap();
-
-    let _client = timeout(DEADLINE, UnixStream::connect(&socket))
+    bounded("shutdown future readiness handshake", started)
         .await
-        .unwrap()
-        .unwrap();
+        .expect("daemon dropped readiness sender");
+
+    let _client = bounded(
+        "connect to retained lifecycle listener",
+        UnixStream::connect(&socket),
+    )
+    .await
+    .expect("lifecycle listener refused connection");
     assert!(!task.is_finished(), "daemon must wait for shutdown");
     shutdown.send(()).unwrap();
-    timeout(DEADLINE, task).await.unwrap().unwrap().unwrap();
+    bounded("daemon shutdown task", tasks.join_next())
+        .await
+        .expect("shutdown task missing")
+        .expect("shutdown task panicked")
+        .expect("daemon shutdown failed");
 
     assert!(!socket.exists());
     assert!(runtime.is_dir());
@@ -64,16 +75,19 @@ async fn cancelling_running_application_cleans_up() {
     let app = Application::start(temp.path()).unwrap();
     let socket = app.socket_path().to_path_buf();
     let (running, started) = oneshot::channel();
-    let task = tokio::spawn(app.run_until(async {
+    let mut tasks = tokio::task::JoinSet::new();
+    let task = tasks.spawn(app.run_until(async {
         running.send(()).unwrap();
         future::pending().await
     }));
-    timeout(DEADLINE, started).await.unwrap().unwrap();
+    bounded("shutdown future readiness handshake", started)
+        .await
+        .expect("daemon dropped readiness sender");
     task.abort();
     assert!(
-        timeout(DEADLINE, task)
+        bounded("cancelled daemon task", tasks.join_next())
             .await
-            .unwrap()
+            .expect("cancelled task missing")
             .unwrap_err()
             .is_cancelled()
     );
@@ -85,10 +99,12 @@ async fn occupied_socket_is_preserved_and_original_listener_still_works() {
     let temp = tempdir().unwrap();
     let app = Application::start(temp.path()).unwrap();
     assert!(Application::start(temp.path()).is_err());
-    let _client = timeout(DEADLINE, UnixStream::connect(app.socket_path()))
-        .await
-        .unwrap()
-        .unwrap();
+    let _client = bounded(
+        "connect to original occupied listener",
+        UnixStream::connect(app.socket_path()),
+    )
+    .await
+    .expect("original listener must remain available");
     app.run_until(async { Ok(()) }).await.unwrap();
 }
 
@@ -128,10 +144,12 @@ async fn cleanup_preserves_replacement_socket() {
     fs::rename(&socket, temp.path().join("original.sock")).unwrap();
     let replacement = Application::start(temp.path()).unwrap();
     original.run_until(async { Ok(()) }).await.unwrap();
-    let _client = timeout(DEADLINE, UnixStream::connect(&socket))
-        .await
-        .unwrap()
-        .unwrap();
+    let _client = bounded(
+        "connect to retained lifecycle listener",
+        UnixStream::connect(&socket),
+    )
+    .await
+    .expect("lifecycle listener refused connection");
     replacement.run_until(async { Ok(()) }).await.unwrap();
     assert!(!socket.exists());
 }

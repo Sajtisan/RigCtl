@@ -7,10 +7,13 @@ Issue #5 adds 19 tests to the existing 39, requiring no hardware or services.
 | Source | Coverage |
 | --- | --- |
 | `crates/rigctl-ipc/tests/errors.rs` (4) | Literal spellings and v1 envelopes for all 15 codes; required string fields; absent/empty/nested details; rejection of non-object details; legacy null input; unknown-code preservation |
-| `crates/rigctl/src/client.rs` (2) | Real missing/path-invalid socket connection failures; public error response through socket-pair client decoding into JSON stderr; partial application remains failure |
+| `crates/rigctl/src/client.rs` (historically 2 error tests) | Isolated path-invalid socket connection failure; public error response through socket-pair client decoding into JSON stderr; partial application remains failure |
 | `crates/rigctl/tests/errors.rs` (7) | Safe client mapping; concise human and unchanged JSON errors; both streams; every code's exit status plus unknown code; unavailable-to-renderer path; write/flush failure; actual CLI process success/usage and flag ordering |
 | `crates/rigctld/src/ipc/codec.rs` error boundary module (3) | Real oversize/incomplete/malformed reads; injected permission-denied read; safe error response encoding including newline and ID |
 | `crates/rigctld/tests/errors.rs` (3) | Lifecycle kind-based mapping; server read/write variant mapping; source diagnostics excluded |
+
+Issue #11 moves real missing-socket coverage into the [client suite](./ipc.md#client-contracts),
+adds refused-socket rendering, and replaces guessed paths with owned temporary paths.
 
 Existing daemon process tests additionally assert public failure codes and absence
 of raw OS error text while preserving exit `1` and stdout silence.

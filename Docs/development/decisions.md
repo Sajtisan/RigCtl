@@ -69,6 +69,7 @@ Later entries identify their own scope.
 | [D012](#d012-intentional-validated-file-replacement) | Intentional validated file replacement | Accepted |
 | [D013](#d013-nonfatal-journal-integration-with-stderr-diagnostics) | Nonfatal journal integration with stderr diagnostics | Accepted |
 | [D014](#d014-minimal-development-user-service) | Minimal development user service | Accepted |
+| [D015](#d015-test-owned-peers-and-focused-support-modules) | Test-owned peers and focused support modules | Accepted |
 
 ## D001 Library-owned lifecycle
 
@@ -518,6 +519,40 @@ from static validation and session-login verification.
 [installation and policy](./systemd.md), [verification inventory](../tests/systemd.md),
 [systemd service types](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html),
 [unit install semantics](https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html).
+
+## D015 Test-owned peers and focused support modules
+
+**Recorded:** 2026-11-30 · **Status:** Accepted · **Scope:** Issue #11
+
+**Context:** The clean baseline already passes 107 ordinary tests with one ignored
+journal probe. Client response buffering/event ordering lacks public coverage;
+transport waits and the isolated subscriber child can hang without local deadlines.
+
+**Decision:** Retain the existing suites and placement. Exercise the public client
+against controlled, temporary Unix peers, and connect the actual client and server
+transport with a test-owned handler. Keep daemon async deadlines under its
+`tests/support/` and the process guard in `test-support/process.rs`, reused by
+daemon/CLI process tests and the isolated logging child. Use joined futures or
+owned task sets, named test deadlines, temporary-file stream
+captures, and child kill/reap guards. Keep wire fixtures local and literal.
+
+**Reasoning:** Observable contract tests cover current production interfaces
+without inventing request dispatch, commands, protocol negotiation, subscriptions,
+a shared test crate or a speculative hardware framework. Helpers remove real
+coordination/cleanup duplication rather than hiding assertions or growing counts.
+
+**Consequences:** Seven ordinary tests are added (114 total); all prior scenarios
+remain. Client dev dependencies reuse `tempfile` and Tokio timing; the daemon's
+dev-only `rigctl` dependency checks both public transports. Lockfile package
+versions and production dependencies remain unchanged. Five-second deadlines are
+test coordination limits, not production timeout policy. Hardware mock guidance
+requires concrete backend operations before introducing interfaces. Real journal,
+service-manager and hardware checks remain separately invoked. Full daemon/CLI
+operation, version policy and hardware behavior remain future work.
+
+**References:** [Acceptance audit and helper conventions](../tests/foundations.md),
+[client/transport contracts](../tests/ipc.md#client-contracts),
+[test inventory](../tests/README.md).
 
 ## Open questions and deferred work
 

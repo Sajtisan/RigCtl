@@ -19,8 +19,8 @@ subscriber's formatted output, including named event fields. They do not replace
 the test runner's global subscriber. The global-installation test launches its own
 test executable as a child invocation; the child injects journal failure
 and installs twice, proving the original subscriber still emits after rejection.
-The child inherits the test harness's normal execution timeout; unlike the daemon
-process helper it does not implement its own deadline.
+The child uses the same five-second, kill-and-reap guard and temporary-file output
+captures as the daemon process suite; timeout diagnostics include both streams.
 
 | Test | Coverage |
 | --- | --- |

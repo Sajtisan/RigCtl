@@ -67,6 +67,10 @@ where
 }
 
 #[cfg(test)]
+#[path = "../../../test-support/process.rs"]
+mod test_process;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::{
@@ -307,11 +311,16 @@ mod tests {
             tracing::info!(operation = "test", "subscriber installation probe");
             return;
         }
-        let output = Command::new(env::current_exe().unwrap())
-            .args(["--exact", "logging::tests::global_initialization_is_isolated_and_repeated_installation_is_nonfatal"])
+        let mut command = Command::new(env::current_exe().unwrap());
+        command
+            .args([
+                "--exact",
+                "logging::tests::global_initialization_is_isolated_and_repeated_installation_is_nonfatal",
+            ])
             .env(CHILD, "1")
-            .env("RUST_LOG", "info")
-            .output().unwrap();
+            .env("RUST_LOG", "info");
+        let output = super::test_process::TestChild::spawn(&mut command)
+            .wait_output("isolated global subscriber installation");
         assert!(output.status.success(), "{output:?}");
         let stderr = String::from_utf8(output.stderr).unwrap();
         assert!(stderr.contains("subscriber already installed; retaining existing subscriber"));
