@@ -68,6 +68,7 @@ Later entries identify their own scope.
 | [D011](#d011-strict-daemon-owned-structural-parsing) | Strict daemon-owned structural parsing | Accepted |
 | [D012](#d012-intentional-validated-file-replacement) | Intentional validated file replacement | Accepted |
 | [D013](#d013-nonfatal-journal-integration-with-stderr-diagnostics) | Nonfatal journal integration with stderr diagnostics | Accepted |
+| [D014](#d014-minimal-development-user-service) | Minimal development user service | Accepted |
 
 ## D001 Library-owned lifecycle
 
@@ -475,6 +476,48 @@ inspection require a future installed service and are not claimed as packaged he
 **References:** [Issue #9](https://github.com/Sajtisan/RigCtl/issues/9),
 [logging policy](./README.md#daemon-logging), [test inventory](../tests/logging.md),
 [upstream journal implementation](https://docs.rs/tracing-journald/0.3.2/src/tracing_journald/lib.rs.html).
+
+D014 below resolves the initial service forwarding/installation questions left
+open by D013; its native logging and stderr contracts remain unchanged.
+
+## D014 Minimal development user service
+
+**Recorded:** 2026-11-30 · **Status:** Accepted · **Scope:** Issue #10
+
+**Context:** D004/D006 already provide signal shutdown and owned-socket cleanup.
+D013 retains stderr even with native journald, leaving forwarding to service work.
+The user manager must find a binary without relying on the terminal's PATH.
+
+**Decision:** Add `packaging/systemd/rigctld.service` as a user-only development
+unit with `Type=exec`, quoted `%h/.local/bin/rigctld`, stdout/stderr journal
+forwarding, and `WantedBy=default.target`. Install the release build manually at
+that fixed home-relative path. Let systemd's default SIGTERM use existing cleanup;
+add no stop helper, privilege mechanism, socket unit, CLI management, or readiness
+protocol. Preserve D013's stderr mirror. Document the expected native/stream
+duplicates rather than discarding bootstrap/fallback diagnostics.
+
+**Reasoning:** Execution success catches a missing/unexecutable binary without
+pretending that a process or bound listener can dispatch commands. A fixed path
+avoids Cargo wrappers, checkout dependence, and manager PATH inheritance. Keeping
+stderr retains diagnostics when native setup fails or later send errors are ignored;
+under this unit both paths still ultimately rely on journald availability.
+
+**Consequences:** Enablement is an explicit user choice. `default.target` follows
+the user manager lifetime, shared across sessions and possibly extended by linger;
+no graphical-session-specific binding is claimed. Manager defaults apply, including
+no automatic restart and its default stop timeout. Crash/stale-socket recovery,
+final restart/backoff/timeout, backend ordering, environment/filter overrides,
+hardening, release binary location, and package-time enablement stay deferred.
+Testing uses a unique runtime-only unit with an isolated runtime/binary, checks
+runtime enablement without logout/reboot, and cleans only test-owned resources.
+Existing Rust suites cover signal/ownership/filter contracts; no duplicate
+configuration-mirroring Rust test is needed. Live service evidence is separate
+from static validation and session-login verification.
+
+**References:** [Issue #10](https://github.com/Sajtisan/RigCtl/issues/10),
+[installation and policy](./systemd.md), [verification inventory](../tests/systemd.md),
+[systemd service types](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html),
+[unit install semantics](https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html).
 
 ## Open questions and deferred work
 

@@ -81,7 +81,7 @@ socket pathname while checking that the child remains alive.
 | Test | Scenario and expected result |
 | --- | --- |
 | `sigint_shuts_down_cleanly` | Send SIGINT after socket creation; the daemon exits successfully, removes the socket, retains its runtime directory, emits INFO lifecycle diagnostics on stderr and no stdout, and creates no configuration or state directory |
-| `sigterm_shuts_down_cleanly` | Verify the same behavior using SIGTERM, the shutdown signal relevant to the future user service |
+| `sigterm_shuts_down_cleanly` | Verify the same behavior using SIGTERM, the shutdown signal used by the initial user service |
 | `missing_runtime_environment_exits_with_failure` | Remove `XDG_RUNTIME_DIR` from the child environment; exit status is `1`, stdout is empty, and stderr identifies the missing variable |
 | `filtering_never_suppresses_the_returned_startup_error` | RUST_LOG=off still preserves final startup error on stderr and exit 1 |
 | `invalid_filter_warns_without_exposing_its_value_or_changing_lifecycle` | Fixed warning and INFO fallback; successful shutdown/socket cleanup and no secret echo |
@@ -105,7 +105,8 @@ these tests are not stress tests of large diagnostic streams. See the
 ### Limits
 
 These tests verify the executable directly, not a systemd unit, installation flow,
-or journald integration. They do not verify root refusal, a systemd restart policy,
+or journald integration; see the separate [service verification](./systemd.md).
+They do not verify root refusal, a systemd restart policy,
 or behavior after fatal signals. No test requires root privileges. The startup
 failure scenarios verify exit code `1`; CLI-specific codes and JSON rendering
 remain outside these suites.

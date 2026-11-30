@@ -71,5 +71,6 @@ following under an installed service. Run separately and report its result rathe
 than treating the ordinary suite as proof of journal delivery.
 
 On 2026-11-29 the separate check was performed successfully in the implementation
-environment: the native fields were read back from the real journal. Service-unit
-association and live `-f` inspection remain unperformed pending packaging.
+environment: the native fields were read back from the real journal. Issue #10
+adds a separate [service verification inventory](./systemd.md) for unit association,
+live following, stderr duplication, and lifecycle checks.

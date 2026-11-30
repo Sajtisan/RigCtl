@@ -82,7 +82,7 @@ The initial target environment is **Omarchy / Arch Linux**.
 
 Planned Linux integration includes:
 
-- `systemd --user` for `rigctld`;
+- `systemd --user` for `rigctld` (initial development unit implemented);
 - `journald` for daemon logging (implemented with tracing and stderr diagnostics);
 - XDG Base Directory conventions;
 - D-Bus for OpenRazer;
@@ -158,7 +158,10 @@ architectural decisions, hardware research, troubleshooting, and test coverage.
 
 ## Development
 
-RigCtl is currently under active development. Installation and end-user usage instructions will be added once the relevant Foundation and subsystem work is implemented.
+RigCtl is currently under active development. The initial
+[development user-service guide](./Docs/development/systemd.md) covers building,
+installation, lifecycle management, logs, updates, and removal. The daemon still
+does not dispatch commands; full end-user usage remains future work.
 
 The project is designed so most daemon, IPC, configuration, and error-handling behavior can be tested without physical hardware. Hardware-in-the-loop testing is reserved for behavior that genuinely requires the target devices.
 

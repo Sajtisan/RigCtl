@@ -1187,13 +1187,17 @@ Future fan-control privilege requirements must not force the entire daemon to ru
 
 Still to define:
 
-- exact systemd unit contents;
+- final production unit contents (the minimal development unit is available);
 - restart policy;
 - startup ordering relative to PipeWire, WirePlumber, and OpenRazer;
 - failure backoff behavior;
 - shutdown timeout;
 - default daemon log filter and service environment configuration;
 - package-time service enablement behavior.
+
+The initial [development service](../development/systemd.md) uses `Type=exec`,
+`%h/.local/bin/rigctld`, journal forwarding, and opt-in `default.target` enablement.
+It relies on normal SIGTERM cleanup and adds no request readiness guarantee.
 
 ### udev
 
@@ -1253,7 +1257,10 @@ RigCtl does not currently require a user data directory. `$XDG_DATA_HOME/rigctl/
 
 The primary target is **Omarchy / Arch Linux**.
 
-Initial packaging will use Arch Linux tooling.
+Release packaging is planned to use Arch Linux tooling. The initial
+[development user unit](../../packaging/systemd/rigctld.service) and its
+[manual installation guide](../development/systemd.md) are available; no Arch
+package or package-time enablement is implemented.
 
 Conceptual package:
 
@@ -1554,7 +1561,9 @@ to stderr; an unavailable journal warns and does not stop the daemon. Existing
 global subscribers are retained with a warning. See the full
 [initialization and delivery policy](../development/README.md#daemon-logging).
 A future systemd override may set `RUST_LOG`; packaged override instructions,
-restart policy, hardening, and stderr forwarding policy remain separate work.
+restart policy and hardening remain separate work. The initial unit forwards stderr
+to the journal, deliberately retaining diagnostics with possible duplicate entries;
+see the [service logging policy](../development/systemd.md#logging-policy).
 
 The CLI is quiet during normal successful operation. Command results go to stdout; errors, warnings, and diagnostics go to stderr. Conceptual `-v` and `-vv` levels may expose progressively more client-side diagnostics, but verbosity must never change or contaminate machine-readable stdout, including `--json` output.
 

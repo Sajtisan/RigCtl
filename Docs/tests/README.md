@@ -54,7 +54,9 @@ cargo fmt --all --check
 
 ## Suite map
 
-Inventory verified on 2026-11-29 against the issue #4 lifecycle, issue #5 errors, and issue #6 paths, issue #7 global/mouse parsing, and issue #8 safe replacement, and issue #9 logging.
+Inventory verified on 2026-11-30 against issues #4–#9: lifecycle, errors, paths,
+global/mouse parsing, safe replacement, and logging. Issue #10 adds static and live
+[user-service checks](./systemd.md), not additional Rust tests.
 The earlier documentation listed lifecycle suites that were omitted from PR #15;
 those suites are now present in the working tree:
 
@@ -97,7 +99,9 @@ test. Strings such as `mouse.dpi.get` in fixtures do not cause hardware access.
 Current coverage gaps include client-side response correlation and interleaved
 events, real command-to-daemon execution, request dispatch and version-error
 responses, event subscriptions, keyboard/audio schema parsing, state persistence, and hardware
-backends. Installed-service journal association remains untested; see the separate
+backends. Service journal association and live lifecycle checks are recorded
+separately in the [service inventory](./systemd.md); automatic startup at a real
+login/logout remains a session-test gap. See also the direct
 [real-journal procedure](./logging.md#separate-real-journal-check). There are no hardware-in-the-loop suites yet. More specific limitations
 appear in the suite guides.
 

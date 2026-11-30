@@ -219,7 +219,9 @@ The implemented default is INFO, with filtered stderr diagnostics retained along
 journald. Journal setup failure warns and continues; logging never changes operation
 errors or daemon availability. See the [delivery policy](../development/README.md#daemon-logging).
 No successful configuration/state/hardware initialization is logged for placeholder
-stages. Service packaging/environment and stderr forwarding policy remain deferred.
+stages. The [initial user service](../development/systemd.md) retains stderr
+forwarding with documented duplicates; final service environment and release
+packaging policy remain deferred.
 
 The CLI remains quiet during normal operation. Results go to stdout; errors, warnings, and diagnostics go to stderr. Increased verbosity must not alter or contaminate machine-readable stdout.
 
@@ -760,7 +762,13 @@ After RigCtl has been installed and configured for the user, the service should 
 
 Systemd socket activation is not required for the initial version.
 
-The exact unit contents, restart policy, dependency ordering, failure backoff, shutdown timeout, default log filter, service environment settings, and enablement instructions will be defined during daemon and packaging implementation.
+The initial [development user service](../development/systemd.md) supplies the
+minimal unit and explicit installation/enablement instructions. It launches the
+normal binary at `%h/.local/bin/rigctld`, retains structured journal logging and
+stderr forwarding, and uses existing SIGTERM cleanup. Process startup is not
+request readiness: dispatch remains unimplemented. Final restart policy, backend
+ordering, failure backoff, shutdown timeout, log-filter overrides, service
+environment, hardening, and package-time enablement remain deferred.
 
 ### udev
 
