@@ -10,6 +10,11 @@ planned features and research that still needs evidence.
 - [Technical stack](./design/technical-stack.md): architecture, ownership, and contracts.
 - [IPC reference](./design/ipc.md): wire format, error mappings, and implementation status.
 
+## Implementation plans
+
+- [Finish v0.1 Foundation](./plans/foundation/README.md): selected integration
+  contracts, five ordered issue drafts, dependencies, source audit and completion gate.
+
 ## Development
 
 - [Developer guide](./development/README.md): setup, code navigation, XDG paths, and checks.

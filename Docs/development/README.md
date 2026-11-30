@@ -19,6 +19,11 @@ production request dispatch, state persistence,
 hardware backends, and release packaging are unfinished. The initial
 [user-service guide](./systemd.md) covers development installation and operation.
 
+The accepted [Foundation completion plan](../plans/foundation/README.md) and its
+five issue drafts cover the remaining production integration. Selected future
+timeouts/status/configuration behavior must not be mistaken for implemented code.
+Start with F01 after the original test-foundation branch is merged into `main`.
+
 ## Development environment
 
 - Use Linux; the initial target is Omarchy / Arch Linux.
@@ -362,10 +367,10 @@ These are documentation work items, not implemented features:
 
 - **Subsystem development:** Add backend setup, interface boundaries, mocks, and
   hardware validation procedures when the first backend is introduced.
-- **Configuration development:** Add schemas, isolated fixture examples, migration
-  behavior, and safe persistence procedures when those implementations exist.
-- **Service development:** Add the actual unit installation path, executable-path
-  requirements, start/stop commands, and journal checks after a unit is added.
+- **Configuration development:** F04 integrates existing global/mouse schemas at
+  startup. Add further subsystem schemas and migrations only with their owning work.
+- **Service development:** Existing unit paths, lifecycle commands and journal
+  checks are in the service guide; F05 adds installation and checks for both binaries.
 - **Dependency and toolchain policy:** Record a minimum toolchain and dependency
   update procedure when chosen; no version is selected by this skeleton.
 - **Packaging and release checks:** Link the future package build, installation,

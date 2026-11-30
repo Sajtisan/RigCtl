@@ -576,8 +576,9 @@ RigCtl will use human-readable TOML configuration and follow the XDG Base Direct
 The issue #6 implementation supplies daemon-owned, read-only path resolution.
 See [XDG path semantics](../development/README.md#xdg-path-resolution) for empty or
 relative environment values, independent base requirements, and shared errors.
-Global and mouse structural parsing are implemented for issue #7; persistence
-and deferred subsystem parsers remain follow-up work.
+Global and mouse structural parsing and intentional safe file replacement are
+implemented for issues #7–#8. Startup integration is planned in F04; deferred
+subsystem parsers remain with their owning research/milestones.
 
 The primary configuration file is:
 
@@ -806,7 +807,11 @@ It may contain:
 
 RigCtl will not implement its own package manager.
 
-The required packaging end state is that, after installation and user configuration, `rigctld` starts automatically on future logins. Exact `systemctl --user` instructions or package-time enablement behavior remain to be defined.
+The required packaging end state is that, after installation and user configuration,
+`rigctld` starts automatically with the user manager. The development
+[systemctl instructions](../development/systemd.md) already exist; release packaging
+and package-time enablement behavior remain to be defined. Real login/logout and
+linger behavior must not be claimed as tested by runtime-only enablement checks.
 
 ---
 
@@ -906,6 +911,19 @@ The Ajazz protocol is the clearest candidate for later extraction into a reusabl
 
 ### Phase 1 — Foundation
 
+**Current status (2026-11-30):** original #1–#11 deliver the component baseline,
+including 114 ordinary tests and one ignored journal probe. Foundation remains
+incomplete until those pieces operate together. The accepted
+[Foundation completion plan](../plans/foundation/README.md) specifies five ordered
+packages: protocol/client safeguards, serving daemon/status, real CLI, startup
+configuration, and integrated completion evidence. Its
+[completion gate](../plans/foundation/README.md#verification-and-completion-gate)
+is the definition of done; closed component issues alone are not.
+
+The list below describes foundations, not a promise that hardware-specific
+permissions, event producers, active-state persistence or deferred schemas already
+exist. Their owning milestone/trigger is recorded explicitly in the completion plan.
+
 - repository setup;
 - Rust workspace;
 - `rigctl` CLI skeleton;
@@ -922,6 +940,12 @@ The Ajazz protocol is the clearest candidate for later extraction into a reusabl
 - shared structured error model;
 - systemd user-service integration;
 - permissions required by the initial subsystems.
+
+The no-hardware Foundation flow requires only normal user socket/config access.
+Actual device/udev permissions are verified when the owning subsystem is introduced;
+they must never require making the entire daemon root. Active-profile state and
+event subscriptions follow meaningful subsystem application/events. Their absence
+must be explicit rather than hidden behind startup placeholders.
 
 ### Phase 2 — Mouse
 

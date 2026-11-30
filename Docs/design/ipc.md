@@ -11,7 +11,9 @@ maintaining a second copy of the specification.
 The protocol content was extracted from the existing Technical Stack. Future
 contract changes should update this reference, its shared types and tests, and the
 [decision log](../development/decisions.md) where the choice is significant.
-This document does not select a new method API or implement any missing feature.
+The original reference records the baseline wire contract. The later
+[planned Foundation section](#foundation-implementation-plan) selects missing
+status/resource semantics under D016; documentation changes implement no feature.
 
 ## Implementation status
 
@@ -22,7 +24,7 @@ lifecycle implementation. It does not imply a released or merged feature.
 | --- | --- |
 | Shared message types | Request, success/error response, event, version constant, and error object are implemented in `rigctl-ipc` |
 | Daemon transport components | Binding, accepting streams, JSONL framing, request decoding, and response writing are implemented as library operations |
-| Client transport library | Sending requests, matching responses by ID, and buffering interleaved events are implemented; error-response decoding has socket-pair coverage, while out-of-order correlation and event buffering remain untested |
+| Client transport library | Sending requests, matching responses by ID, and buffering interleaved events are implemented; error-response decoding has socket-pair coverage, out-of-order correlation and event buffering have test-owned peer coverage |
 | Production daemon | Binds and owns the listener, then waits for shutdown; it does not call the accept/read/dispatch operations |
 | Methods and subscriptions | No production methods, subscription handler, or event producer is implemented |
 | User-facing CLI | Placeholder with `--json` and usage-error rendering; reusable output/exit policy exists, but commands do not drive the client library yet |
@@ -326,6 +328,8 @@ The protocol v1 wire format documented above is considered finalized enough for 
 There are no implemented method entries yet. The names listed above establish the
 planned naming vocabulary; many operation-specific parameter and result schemas
 remain to be specified when their implementations are designed.
+The planned `system.status` result is now specified
+[below](#planned-systemstatus-v1), with implementation pending F02.
 
 For each method, add an entry with this structure:
 
@@ -403,8 +407,8 @@ including future unknown codes, map to `1`. Success maps to `0`.
 
 The executable currently uses this path only for its placeholder result and usage
 errors with optional `--json`; real commands and client dispatch do not exist yet.
-Hardware-specific mappings, retry/timeout policies, logging and recovery are not
-implemented. Future backends must construct safe public context at their owning
+Hardware-specific mappings, production retry/timeout policies and recovery are not
+implemented; daemon lifecycle logging is implemented. Future backends must construct safe public context at their owning
 boundary and keep raw errors local. Partial application remains failure; optional
 rollback context must not imply transactional behavior.
 
@@ -416,6 +420,149 @@ transport suite does not test a running request dispatcher.
 
 Work remaining includes production request dispatch, recoverable-envelope error
 handling, protocol-version validation, operation-specific schemas, event
-subscription/production, and end-to-end client/daemon tests. Document additional
-connection limits, timeout policy, duplicate-ID handling, or compatibility rules
-when chosen; none is newly selected by this reference skeleton.
+subscription/production, and end-to-end client/daemon tests. The Foundation limits,
+timeout, duplicate-ID and compatibility choices are selected below but remain
+unimplemented. Event producers/subscriptions remain outside that milestone gate.
+
+## Foundation implementation plan
+
+The following contracts were selected on 2026-11-30 under
+[decision D016](../development/decisions.md#d016-foundation-completion-boundary-and-integration-contracts).
+They are **planned, not implemented**. The current implementation-status table
+above remains authoritative for existing code. See the
+[Foundation completion plan](../plans/foundation/README.md) and F01–F05 for
+implementation order, scope and acceptance tests. Event/subscription examples
+remain future protocol vocabulary, not Foundation handlers.
+
+## Planned Foundation IPC contracts
+
+These are initial production defaults, not benchmarked performance claims. Keep
+limits in one owning module with injectable test values; they are not new TOML
+fields or public tuning flags in v1. Existing 1 MiB framing excludes the newline.
+
+| Resource/operation | Foundation default | Failure behavior |
+| --- | --- | --- |
+| Live accepted client connections | 16 | Close an excess accepted stream without a reply; no request ID exists yet |
+| Outstanding admitted requests per connection | 4 | Close only the offending connection on a fifth request; do not allocate an unbounded queue |
+| Request/response/event payload | 1 MiB each | Oversized incoming frame closes its connection; never dispatch partial data |
+| Response queue per connection | At most 4 bounded entries | Backpressure within the admitted-request bound; no detached writer |
+| Incomplete frame | 10 seconds from first payload byte | Close that connection; progress does not restart the deadline |
+| Idle connection between frames | 300 seconds | Close quietly; persistent clients can reconnect |
+| Read-only Foundation handler | 5 seconds | Correlated `timeout` if possible; cancel owned work |
+| Response write | 5 seconds | Close that connection; do not block other clients |
+| CLI connection sub-deadline | 2 seconds | `timeout`, exit 1; missing/refused endpoint remains exit 3 |
+| Entire CLI connect/send/receive transaction | 5 seconds total | `timeout`, exit 1; discard connection and never retry automatically |
+| Client outstanding request set | At most 4 | Reject an extra send before writing bytes, using safe local error → `conflict` |
+| Client buffered events | At most 16 events and 1 MiB aggregate received frame payload bytes | Overflow invalidates/closes the connection with `transport_error`; never silently drop events |
+| Shutdown task drain | 1 second after cancellation | Abort remaining read-only tasks, join them, then finish socket cleanup |
+
+At most four pending response objects exist per client; consume them once. Validate
+response/event versions before buffering. Reject unsolicited or duplicate responses
+and malformed peer frames, invalidate the connection, and preserve existing safe
+`invalid_request` mapping for malformed messages. An unsupported well-typed reply
+version maps to `protocol_mismatch`. A local duplicate outstanding send is `conflict`
+and writes nothing. A timeout/cancellation after a send begins invalidates that
+connection because partial writes/consumed frames cannot safely be resumed. A
+pre-write serialization/size failure leaves the stream usable. Add explicit tests
+and migrate old fixtures to register requests rather than weakening admission checks.
+
+Server tasks can complete out of order. Use one owned reader, bounded admission,
+owned request tasks and a single serialized writer per connection (or a simpler
+equivalent with the same observable guarantees). Count a request as outstanding
+until its full response is written. Never block the reader indefinitely waiting
+for handler completion or a queue slot. Excess work must not create unbounded tasks.
+
+An ID can be reused after its prior reply has been fully written. A duplicate
+outstanding ID closes the offending connection without a second response carrying
+the same ambiguous ID. Log the reason without raw input. Handler failure affects
+only its request where a safe error response is possible; stream failure affects
+only that connection. Persistent listener/accept failure is a daemon operation
+failure, not a retry/spin loop. Interrupted accepts may retry.
+
+### Envelope recovery and validation order
+
+1. Bound frame size and time before JSON decoding. Empty/invalid UTF-8 or malformed
+   JSON, a non-object root, and unrecoverable request identity close that connection.
+2. Recover identity only from an unambiguous `type: "request"` and integer `u64`
+   `id`, including 0/MAX. No regex recovery from broken JSON. Duplicate `type`/`id`
+   keys make identity ambiguous and close the connection.
+3. With reliable identity, malformed/missing version, method or object `params`,
+   duplicate other envelope keys, or unknown root keys produce `invalid_request`.
+   Do not rely on a lossy JSON-map parse that silently accepts duplicate keys.
+4. A structurally recoverable, well-typed `u32` version other than 1 produces a v1
+   `protocol_mismatch` with `details.supported_versions: [1]`, before method dispatch.
+5. A method not installed in the dispatch table is `invalid_request`, including
+   reserved future hardware/subscription names. Known names in design examples do
+   not imply implemented handlers. Invalid method parameters are `invalid_request`.
+6. Dispatch only complete validated requests. Recoverable errors keep the stream
+   open; after a successful error reply, subsequent valid requests still work.
+
+Request methods are nonempty strings. Foundation status accepts exactly `{}`.
+Shared v1 serialization remains compatible. Strictness at the production boundary
+need not change permissive public Serde constructors merely to reject wire input.
+All raw payloads, arbitrary keys, filter contents, paths and source errors stay out
+of public diagnostics/logs under the existing controlled-context policy.
+
+## Planned system.status v1
+
+**Params:** exactly `{}`. **Writes:** none. **Events:** none. **Version:** 1.
+The shared crate owns typed result data only; daemon state construction and
+validation remain daemon-owned. No D-Bus, HID, Bluetooth, or PipeWire calls occur.
+
+```json
+{
+  "daemon": {
+    "version": "0.1.0",
+    "protocol_version": 1,
+    "uptime_ms": 123
+  },
+  "configuration": {
+    "state": "not_loaded",
+    "error": null,
+    "profile_references": null
+  },
+  "subsystems": {
+    "mouse": { "state": "not_implemented" },
+    "keyboard": { "state": "disabled_pending_research" },
+    "audio_eq": { "state": "not_implemented" },
+    "crusher_anc2": { "state": "disabled_pending_research" }
+  }
+}
+```
+
+This is the successful **result object**, wrapped by the existing IPC success
+envelope and printed directly by `rigctl status --json`. It is a planned contract,
+not a currently working response. Version comes from daemon package metadata;
+uptime is monotonic milliseconds since application startup begins (including
+configuration load), represented as a nonnegative `u64` with saturating conversion.
+No wall-clock assumptions, uptime writes, fake battery/device fields, device scans,
+or inferred active profiles.
+
+F02 reports `not_loaded` because its configuration integration has not landed.
+After F04, production status uses only `defaults`, `loaded`, or `degraded`:
+
+- `defaults`: global file genuinely absent; all global tables/references have their
+  documented in-memory absent defaults. `error` is null.
+- `loaded`: global document loaded and its mouse reference is either absent or
+  structurally valid. Deferred references do not count as validated or applied.
+- `degraded`: configuration path/read/parse or supported-reference validation
+  failed. `error` is the controlled shared error; the daemon remains diagnostic.
+
+When a usable global snapshot exists, `profile_references` is an object keyed by
+`mouse`, `keyboard`, `audio`. Each value has `name` (validated string or null) and
+`state`: `not_configured`, `structurally_valid` (mouse only), `invalid` (mouse only),
+or `deferred` (configured keyboard/audio). When global configuration cannot be
+resolved/read/parsed, it is null; never present invented default references.
+These states do not describe hardware presence or successful application.
+
+Required result keys and their types are validated, while additive result keys
+are allowed for forward compatibility. Clients preserve the original validated
+result object in JSON output. An unfamiliar future state string is displayed as
+an unknown state in human output, never as healthy/available, and preserved in
+JSON. Missing required data, wrong field types and invalid error shapes remain
+protocol failures. This does not relax strictness of the outer v1 envelope.
+
+A successful status call returns exit 0 even when configuration is degraded: the
+diagnostic query succeeded and its result exposes the error. Startup transport or
+signal failures remain fatal with daemon exit 1. `status` must not conceal degraded
+configuration in human output; display the state and controlled error message.
