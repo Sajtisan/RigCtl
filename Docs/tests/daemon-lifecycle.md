@@ -20,6 +20,8 @@ a Tokio test runtime. Each test uses `tempfile::tempdir()` and supplies the RigC
 runtime directory explicitly, so it does not rely on the developer's XDG settings.
 `run_until()` accepts a shutdown future, letting tests control when the application
 ends without registering real process signals.
+Running tasks are owned by `JoinSet`, which aborts them on assertion failure rather
+than detaching them. Readiness and join deadlines name the failing phase.
 The waiting test uses a channel handshake to confirm that the shutdown future has
 been polled before asserting that the task remains running.
 
@@ -98,7 +100,9 @@ the child even if the test fails, so a failed assertion does not normally leave 
 daemon process behind.
 
 Readiness here means that the socket has been created; it does not promise request
-service readiness. Output is read after the process exits. Normal diagnostics are finite lifecycle events plus optional bootstrap warnings;
+service readiness. Output is captured in anonymous temporary files by the helper shared with the
+isolated logging child test. It is read after process exit, including early-exit
+and timeout reports; pipe capacity cannot block the child. Normal diagnostics are finite lifecycle events plus optional bootstrap warnings;
 these tests are not stress tests of large diagnostic streams. See the
 [logging tests](./logging.md) for filtering and delivery policy coverage.
 

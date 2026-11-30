@@ -2,7 +2,7 @@
 
 [Back to the test guide](./README.md)
 
-These suites cover the shared protocol types and daemon-side transport components.
+These suites cover shared protocol types, the public client, and daemon transport components.
 They do not launch the production daemon or operate physical devices.
 
 ## Protocol contracts
@@ -29,8 +29,9 @@ original; explicit JSON comparisons also catch accidental wire-format changes.
 
 **Limits:** The version-constant assertion does not test rejection of unsupported
 versions by a running server. Present optional details and the full error-code
-vocabulary are covered by the separate [error suite](./errors.md). Request-ID
-numeric boundaries and every malformed-envelope combination remain untested.
+vocabulary are covered by the separate [error suite](./errors.md). The client suite
+uses IDs 0 and `u64::MAX`; rejection of out-of-range JSON IDs and every malformed
+envelope combination remain untested.
 
 ## JSONL framing
 
@@ -88,8 +89,10 @@ cargo test -p rigctld --test ipc_server
 ```
 
 Each test creates a temporary directory and binds `IpcServer` directly. Client
-connections use Tokio's `UnixStream`. Test-owned tasks explicitly accept
-connections, read requests, and write responses as required by each scenario.
+connections use Tokio's `UnixStream`, with one additional public `IpcClient` contract.
+Test-owned futures explicitly accept connections, read requests, and write responses.
+Each complete scenario has a five-second deadline; bidirectional exchanges use
+`join!`, so timeout or panic drops both peers without detaching a task.
 
 | Test | Behavior verified |
 | --- | --- |
@@ -98,14 +101,53 @@ connections, read requests, and write responses as required by each scenario.
 | `receives_request_over_unix_socket` | A JSONL request crosses the socket with the expected ID, method, and params |
 | `persistent_connection_receives_multiple_requests` | One connection carries two requests without losing their IDs or method names |
 | `sends_response_over_unix_socket` | A test-generated success response crosses the socket and preserves request ID `42` |
+| `public_client_and_server_transport_preserve_requests_and_both_response_statuses` | Public client and public server transport exchange identical request IDs/methods/params and both success and error responses on one connection; owned socket is removed |
 | `malformed_client_does_not_break_listener` | After the test drops a malformed client's connection, the same listener accepts a valid client's request |
 
-**Limits:** These tests do not use the `rigctl::client::IpcClient` implementation.
-They do not test out-of-order responses, event interleaving, concurrent request
-dispatch, or oversized-message isolation over sockets. The malformed-client test
+**Limits:** These tests do not test concurrent production request dispatch or
+oversized-message isolation by a production accept loop. Client correlation and
+event interleaving are covered below. The malformed-client test
 explicitly handles the read error and drops the bad connection; it does not prove
 that a production accept loop implements that policy. A fixture method named
 `system.status` is only test data and does not establish a real status API.
 
 Socket lifetime and pathname cleanup are documented separately in the
 [daemon lifecycle suite](./daemon-lifecycle.md).
+
+## Client contracts
+
+**Source:** [ipc_client.rs](../../crates/rigctl/tests/ipc_client.rs), with a
+[test-owned peer](../../crates/rigctl/tests/support/peer.rs).
+
+```bash
+cargo test -p rigctl --test ipc_client --locked
+cargo test -p rigctl --lib --locked
+```
+
+| Test | Observable contract |
+| --- | --- |
+| `request_round_trip_preserves_id_method_params_and_result` | Public `request()` sends the exact request and returns the matching result, including maximum ID |
+| `out_of_order_success_and_error_responses_keep_their_ids_and_events` | Three sent requests, reversed replies, success/error correlation at IDs 0/42/MAX, preserved failure details, FIFO interleaved events, buffered replies survive peer EOF and are consumed once |
+| `missing_and_refused_sockets_render_unavailable_without_source_paths` | Missing and stale test-owned endpoints produce typed unavailability, exact safe human/JSON stderr, empty stdout and exit 3 |
+| `malformed_and_incomplete_peer_frames_return_typed_failures` | Bad JSON, wrong/missing type, invalid status, partial and clean EOF return diagnostic error variants |
+| `oversized_request_writes_nothing_and_connection_remains_usable` | Oversized send fails before any bytes cross the socket; the next valid request arrives intact |
+
+Client unit tests additionally check exact 1 MiB payload acceptance and rejection
+one byte above it across small and large reader buffers. The existing invalid-path
+case now uses a temporary regular file instead of `/dev/null`; missing endpoints
+are owned by the integration suite rather than guessed globally unique names.
+The existing socket-pair test still verifies partial-application error details
+through decoding and JSON rendering.
+
+Peers use literal JSON frames for independent wire expectations. They neither
+subscribe to events nor implement a method dispatcher. Every socket scenario has
+a five-second test deadline; this does not add a production timeout. The daemon's
+production lifecycle still binds only. CLI executable tests still cover its current
+placeholder/usage behavior; operation/unavailable results exercise its reusable
+client/output APIs, not a command that the executable does not implement.
+
+Future work: unsupported protocol-version policy, duplicate/unsolicited response
+policy and pending-queue limits, event subscriptions, request dispatch, real CLI
+commands, and production timeout/cancellation semantics. These require production
+features or policy decisions. No acceptance of other versions is asserted as a
+supported negotiation policy.

@@ -1,7 +1,11 @@
+#[path = "../../../test-support/process.rs"]
+mod process;
+use process::TestChild;
+
 use std::{
     fs,
     path::PathBuf,
-    process::{Child, Command, Output, Stdio},
+    process::{Command, Output},
     thread,
     time::{Duration, Instant},
 };
@@ -11,7 +15,7 @@ use tempfile::{TempDir, tempdir};
 const DEADLINE: Duration = Duration::from_secs(5);
 
 struct Daemon {
-    child: Option<Child>,
+    child: TestChild,
     temp: TempDir,
 }
 
@@ -34,10 +38,9 @@ impl Daemon {
         let mut command = Command::new(env!("CARGO_BIN_EXE_rigctld"));
         command
             .env_remove("RUST_LOG")
+            .env("HOME", temp.path().join("home"))
             .env("XDG_CONFIG_HOME", temp.path().join("config"))
-            .env("XDG_STATE_HOME", temp.path().join("state"))
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+            .env("XDG_STATE_HOME", temp.path().join("state"));
         if runtime_set {
             command.env("XDG_RUNTIME_DIR", runtime);
         } else {
@@ -45,7 +48,7 @@ impl Daemon {
         }
         configure(&mut command);
         Self {
-            child: Some(command.spawn().expect("start daemon")),
+            child: TestChild::spawn(&mut command),
             temp,
         }
     }
@@ -58,44 +61,36 @@ impl Daemon {
         let deadline = Instant::now() + DEADLINE;
         loop {
             assert!(
-                self.child.as_mut().unwrap().try_wait().unwrap().is_none(),
-                "daemon exited before binding its socket"
+                self.child.child.try_wait().unwrap().is_none(),
+                "daemon exited before binding its socket: {:?}",
+                self.child.wait_output("startup failure")
             );
             if self.socket().exists() {
                 return;
             }
-            assert!(Instant::now() < deadline, "daemon did not bind its socket");
+            if Instant::now() >= deadline {
+                let kill_result = self.child.child.kill();
+                panic!(
+                    "daemon did not bind its socket; kill={kill_result:?}: {:?}",
+                    self.child.wait_output("readiness timeout")
+                );
+            }
             thread::sleep(Duration::from_millis(10));
         }
     }
 
     fn wait_exit(&mut self) -> Output {
-        let deadline = Instant::now() + DEADLINE;
-        loop {
-            if self.child.as_mut().unwrap().try_wait().unwrap().is_some() {
-                return self.child.take().unwrap().wait_with_output().unwrap();
-            }
-            assert!(Instant::now() < deadline, "daemon did not exit");
-            thread::sleep(Duration::from_millis(10));
-        }
+        self.child.wait_output("daemon exit")
     }
 
     fn send_signal(&self, signal: &str) {
-        let status = Command::new("kill")
-            .arg(signal)
-            .arg(self.child.as_ref().unwrap().id().to_string())
-            .status()
-            .expect("execute external kill utility");
-        assert!(status.success(), "failed to signal daemon");
-    }
-}
-
-impl Drop for Daemon {
-    fn drop(&mut self) {
-        if let Some(mut child) = self.child.take() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
+        let mut command = Command::new("kill");
+        command.arg(signal).arg(self.child.child.id().to_string());
+        let output = TestChild::spawn(&mut command).wait_output("signal owned daemon child");
+        assert!(
+            output.status.success(),
+            "failed to signal daemon: {output:?}"
+        );
     }
 }
 

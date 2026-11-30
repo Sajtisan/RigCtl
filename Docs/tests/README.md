@@ -12,6 +12,7 @@ Run commands from the repository root:
 
 ```bash
 cargo test --workspace
+# Use --locked when validating the checked-in dependency resolution.
 ```
 
 The suite needs a Rust toolchain supporting the workspace's Rust 2024 edition,
@@ -30,6 +31,7 @@ Useful commands:
 | Command | Purpose |
 | --- | --- |
 | `cargo test --workspace -- --list` | List tests without executing their bodies |
+| `cargo test -p rigctl --test ipc_client --locked` | Run public-client contracts against test-owned Unix peers |
 | `cargo test -p rigctl-ipc --test protocol_v1` | Run the shared wire-contract suite |
 | `cargo test -p rigctld --test paths` | Run injected-environment XDG path tests |
 | `cargo test -p rigctld --lib` | Run framing, decoder, and replacement unit tests |
@@ -54,22 +56,23 @@ cargo fmt --all --check
 
 ## Suite map
 
-Inventory verified on 2026-11-30 against issues #4–#9: lifecycle, errors, paths,
+Inventory updated on 2026-11-30 for issue #11, building on issues #4–#9: lifecycle, errors, paths,
 global/mouse parsing, safe replacement, and logging. Issue #10 adds static and live
 [user-service checks](./systemd.md), not additional Rust tests.
-The earlier documentation listed lifecycle suites that were omitted from PR #15;
-those suites are now present in the working tree:
+The clean issue #11 baseline already had 107 ordinary tests and one ignored probe.
+Issue #11 adds seven ordinary tests and retains all existing scenarios. See the
+[acceptance audit and helper conventions](./foundations.md).
 
 | Suite | Count | Test level | Documentation |
 | --- | --- | --- | --- |
 | `rigctl-ipc/tests/protocol_v1.rs` | 7 | Public data-contract integration tests | [Protocol and transport](./ipc.md#protocol-contracts) |
 | `rigctld/src/ipc/framing.rs` | 6 | Unit tests of private framing behavior | [Protocol and transport](./ipc.md#jsonl-framing) |
 | `rigctld/src/ipc/codec.rs` | 4 | Unit tests of request decoding | [Protocol and transport](./ipc.md#request-decoding) |
-| `rigctld/tests/ipc_server.rs` | 6 | Transport integration tests using real temporary sockets | [Protocol and transport](./ipc.md#unix-socket-transport) |
+| `rigctld/tests/ipc_server.rs` | 7 | Transport integration tests using real temporary sockets | [Protocol and transport](./ipc.md#unix-socket-transport) |
 | `rigctld/tests/app_lifecycle.rs` | 12 | Library lifecycle integration tests | [Daemon lifecycle](./daemon-lifecycle.md#application-lifecycle) |
 | `rigctld/tests/daemon_process.rs` | 8 | Child-process integration tests | [Daemon lifecycle](./daemon-lifecycle.md#executable-behavior) |
 | `rigctl-ipc/tests/errors.rs` | 4 | Error wire contracts, stable vocabulary, optional details and forward compatibility | [Error tests](./errors.md) |
-| `rigctl/src/client.rs` | 3 | Client error boundary and injected runtime endpoint tests | [Error tests](./errors.md) |
+| `rigctl/src/client.rs` | 4 | Client framing limits, error boundary and injected runtime endpoint tests | [Error tests](./errors.md) |
 | `rigctl/tests/errors.rs` | 7 | Mapping, rendering, stream, exit and CLI process tests | [Error tests](./errors.md) |
 | `rigctld/src/ipc/codec.rs` error boundary module | 3 | Typed failure mapping and JSONL error writing | [Error tests](./errors.md) |
 | `rigctld/tests/errors.rs` | 3 | Lifecycle and transport public mapping tests | [Error tests](./errors.md) |
@@ -79,7 +82,8 @@ those suites are now present in the working tree:
 | `rigctld/src/persistence.rs` | 4 | Controlled failure injection, ordering, cleanup, temporary names, safe errors | [Configuration](./config.md#safe-replacement-issue-8) |
 | `rigctld/tests/persistence.rs` | 6 | Complete replacement, validation boundaries, permissions, symlinks/hardlinks, real filesystem failures | [Configuration](./config.md#safe-replacement-issue-8) |
 | `rigctld/src/logging.rs` | 9 (+1 ignored) | Isolated subscribers, injected journal failure, lifecycle fields/secrets/errors, child global install; separate real-journal probe | [Logging](./logging.md) |
-| **Total** | **107 (+1 ignored)** | | |
+| `rigctl/tests/ipc_client.rs` | 5 | Public client against controlled Unix peers: IDs, events, unavailable endpoints, malformed frames, oversized sends | [Client contracts](./ipc.md#client-contracts) |
+| **Total** | **114 (+1 ignored)** | | |
 
 Cargo also reports successful targets with zero unit tests or documentation tests;
 these are not additional coverage. The two codec rows describe separate modules
@@ -96,8 +100,7 @@ The production daemon skeleton binds a listener but does not accept or dispatch
 requests. A passing transport test is therefore not an end-to-end CLI command
 test. Strings such as `mouse.dpi.get` in fixtures do not cause hardware access.
 
-Current coverage gaps include client-side response correlation and interleaved
-events, real command-to-daemon execution, request dispatch and version-error
+Current coverage gaps include real command-to-daemon execution, request dispatch and version-error
 responses, event subscriptions, keyboard/audio schema parsing, state persistence, and hardware
 backends. Service journal association and live lifecycle checks are recorded
 separately in the [service inventory](./systemd.md); automatic startup at a real
@@ -112,11 +115,14 @@ appear in the suite guides.
 - Use temporary paths for filesystem scenarios. Pass runtime paths directly to
   the application where possible; supply environment overrides only to child
   processes when testing production startup.
-- Coordinate asynchronous lifecycle tests with channels. The current lifecycle
-  suite uses five-second timeouts around readiness and shutdown task waits.
+- Reuse helpers only for demonstrated needs; see [support modules and fixtures](./foundations.md#helpers-and-fixtures).
+- Coordinate asynchronous lifecycle tests with channels and owned `JoinSet` tasks.
+  Bound socket scenarios and readiness/shutdown waits to five seconds, with contract
+  names in timeout messages. Keep production timeout policy separate from test deadlines.
 - Process helpers check readiness and exit against five-second deadlines, sleeping
-  briefly between checks. Their guard kills and reaps the child on drop, including
-  assertion failures. These polling helpers belong to the tests; the production
+  briefly between checks. Their shared guard kills and reaps the child on drop, including
+  assertion failures, and captures streams in anonymous temporary files to prevent
+  pipe-capacity deadlocks. Timeout and early-exit diagnostics include captured output. These polling helpers belong to the tests; the production
   daemon waits asynchronously.
 - Keep physical hardware tests separate when introduced. Document their required
   devices and explicit execution procedure rather than adding them to the normal

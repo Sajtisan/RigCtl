@@ -19,3 +19,4 @@ tracing-journald = "0.3"
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["time"] }
+rigctl = { path = "../rigctl" }

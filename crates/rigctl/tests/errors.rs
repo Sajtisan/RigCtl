@@ -1,3 +1,6 @@
+#[path = "../../../test-support/process.rs"]
+mod process;
+
 use rigctl::{
     client::IpcClientError,
     output::{CliError, Output},
@@ -199,10 +202,16 @@ fn executable_success_and_usage_keep_streams_separate() {
         vec!["--json", "unknown"],
         vec!["--json", "--json"],
     ] {
-        let output = Command::new(env!("CARGO_BIN_EXE_rigctl"))
+        let directory = tempfile::tempdir().expect("create isolated CLI environment");
+        let mut command = Command::new(env!("CARGO_BIN_EXE_rigctl"));
+        command
             .args(&args)
-            .output()
-            .unwrap();
+            .env("HOME", directory.path().join("home"))
+            .env("XDG_CONFIG_HOME", directory.path().join("config"))
+            .env("XDG_STATE_HOME", directory.path().join("state"))
+            .env("XDG_RUNTIME_DIR", directory.path().join("runtime"));
+        let output =
+            process::TestChild::spawn(&mut command).wait_output("CLI success/usage streams");
         let success = args.is_empty() || args == ["--json"];
         assert_eq!(output.status.code(), Some(if success { 0 } else { 2 }));
         if success {

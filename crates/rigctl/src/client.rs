@@ -304,30 +304,41 @@ mod error_boundary_tests {
     }
 
     #[tokio::test]
-    async fn missing_socket_maps_to_daemon_unavailable() {
-        // A path beneath a regular file can never contain a socket.
-        let error = match IpcClient::connect("/dev/null/rigctld.sock").await {
-            Ok(_) => panic!("socket must not exist"),
+    async fn invalid_socket_path_maps_to_transport_error() {
+        let directory = tempfile::tempdir().expect("create isolated invalid endpoint");
+        let blocker = directory.path().join("regular-file");
+        std::fs::write(&blocker, "keep me").unwrap();
+        let error = match IpcClient::connect(blocker.join("rigctld.sock")).await {
+            Ok(_) => panic!("a regular file cannot contain a socket"),
             Err(error) => error,
         };
-        // ENOTDIR is a path failure, distinct from a missing socket (ENOENT).
         assert_eq!(RigCtlError::from(&error).code, error_codes::TRANSPORT_ERROR);
-        let missing = format!(
-            "/tmp/rigctl-absent-{}-{}.sock",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        );
-        let error = match IpcClient::connect(missing).await {
-            Ok(_) => panic!("socket must not exist"),
-            Err(error) => error,
-        };
-        assert_eq!(
-            RigCtlError::from(&error).code,
-            error_codes::DAEMON_UNAVAILABLE
-        );
+        assert_eq!(std::fs::read_to_string(blocker).unwrap(), "keep me");
+    }
+
+    #[tokio::test]
+    async fn client_framing_enforces_exact_payload_limit_across_buffer_boundaries() {
+        for capacity in [8192, MAX_MESSAGE_SIZE + 2] {
+            for length in [MAX_MESSAGE_SIZE, MAX_MESSAGE_SIZE + 1] {
+                let mut input = vec![b'x'; length];
+                input.push(b'\n');
+                let mut reader = BufReader::with_capacity(capacity, input.as_slice());
+                let result = read_frame(&mut reader).await;
+                if length == MAX_MESSAGE_SIZE {
+                    assert_eq!(
+                        result.unwrap().unwrap(),
+                        input[..length],
+                        "capacity={capacity}"
+                    );
+                    assert!(read_frame(&mut reader).await.unwrap().is_none());
+                } else {
+                    assert!(
+                        matches!(result, Err(IpcClientError::MessageTooLarge)),
+                        "capacity={capacity}: {result:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[tokio::test]

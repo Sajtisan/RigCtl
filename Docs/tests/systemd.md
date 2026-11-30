@@ -2,8 +2,9 @@
 
 [Test guide](./README.md) · [Installation and policy](../development/systemd.md)
 
-Issue #10 adds a minimal unit, not Rust behavior. The existing 107 ordinary Rust
-tests (plus one ignored real-journal probe) remain the automated inventory. In
+Issue #10 adds a minimal unit, not Rust behavior. At the issue #10 baseline, 107 ordinary Rust
+tests (plus one ignored real-journal probe) formed the automated inventory; see the
+[current inventory](./README.md#suite-map) for subsequent additions. In
 particular, the eight process tests exercise real SIGINT/SIGTERM, exit status,
 filter/bootstrap diagnostics, and socket cleanup; twelve lifecycle tests exercise
 ownership and replacement preservation. Those tests do not execute systemd.

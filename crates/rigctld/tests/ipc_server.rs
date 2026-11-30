@@ -1,3 +1,7 @@
+#[path = "support/async_wait.rs"]
+mod async_wait;
+use async_wait::bounded;
+
 use std::os::unix::fs::PermissionsExt;
 
 use rigctl_ipc::{Response, SuccessResponse};
@@ -10,105 +14,124 @@ use tokio::{
 
 #[tokio::test]
 async fn binds_socket_with_expected_permissions() {
-    let temp = tempdir().expect("failed to create temporary directory");
+    bounded("binds_socket_with_expected_permissions", async {
+        let temp = tempdir().expect("failed to create temporary directory");
 
-    let runtime_dir = temp.path().join("rigctl");
+        let runtime_dir = temp.path().join("rigctl");
 
-    let server = IpcServer::bind(&runtime_dir).expect("failed to bind IPC server");
+        let server = IpcServer::bind(&runtime_dir).expect("failed to bind IPC server");
 
-    let directory_metadata = std::fs::metadata(&runtime_dir).expect("runtime directory missing");
+        let directory_metadata =
+            std::fs::metadata(&runtime_dir).expect("runtime directory missing");
 
-    let directory_mode = directory_metadata.permissions().mode() & 0o777;
+        let directory_mode = directory_metadata.permissions().mode() & 0o777;
 
-    assert_eq!(directory_mode, 0o700);
+        assert_eq!(directory_mode, 0o700);
 
-    let socket_metadata = std::fs::metadata(server.socket_path()).expect("socket missing");
+        let socket_metadata = std::fs::metadata(server.socket_path()).expect("socket missing");
 
-    let socket_mode = socket_metadata.permissions().mode() & 0o777;
+        let socket_mode = socket_metadata.permissions().mode() & 0o777;
 
-    assert_eq!(socket_mode, 0o600);
+        assert_eq!(socket_mode, 0o600);
+    })
+    .await;
 }
 
 #[tokio::test]
 async fn accepts_unix_socket_connection() {
-    let temp = tempdir().expect("failed to create temporary directory");
+    bounded("accepts_unix_socket_connection", async {
+        let temp = tempdir().expect("failed to create temporary directory");
 
-    let runtime_dir = temp.path().join("rigctl");
+        let runtime_dir = temp.path().join("rigctl");
 
-    let server = IpcServer::bind(&runtime_dir).expect("failed to bind IPC server");
+        let server = IpcServer::bind(&runtime_dir).expect("failed to bind IPC server");
 
-    let socket_path = server.socket_path().to_path_buf();
+        let socket_path = server.socket_path().to_path_buf();
 
-    let accept_task = tokio::spawn(async move {
-        server
+        let client = UnixStream::connect(&socket_path)
+            .await
+            .expect("client failed to connect");
+
+        let server_connection = server
             .accept()
             .await
-            .expect("server failed to accept connection")
-    });
+            .expect("server failed to accept connection");
 
-    let client = UnixStream::connect(&socket_path)
-        .await
-        .expect("client failed to connect");
-
-    let server_connection = accept_task.await.expect("accept task panicked");
-
-    drop(client);
-    drop(server_connection);
+        drop(client);
+        drop(server_connection);
+    })
+    .await;
 }
 
 #[tokio::test]
 async fn receives_request_over_unix_socket() {
-    let temp = tempdir().expect("failed to create temporary directory");
+    bounded("receives_request_over_unix_socket", async {
+        let temp = tempdir().expect("failed to create temporary directory");
 
-    let runtime_dir = temp.path().join("rigctl");
+        let runtime_dir = temp.path().join("rigctl");
 
-    let server = IpcServer::bind(&runtime_dir).expect("failed to bind IPC server");
+        let server = IpcServer::bind(&runtime_dir).expect("failed to bind IPC server");
 
-    let socket_path = server.socket_path().to_path_buf();
+        let socket_path = server.socket_path().to_path_buf();
 
-    let accept_task = tokio::spawn(async move {
+        let mut client = UnixStream::connect(&socket_path)
+            .await
+            .expect("client failed to connect");
+
+        let wire = concat!(
+            r#"{"version":1,"type":"request","id":42,"method":"mouse.dpi.get","params":{}}"#,
+            "\n"
+        );
+        client
+            .write_all(wire.as_bytes())
+            .await
+            .expect("client failed to send request");
+
         let mut connection = server
             .accept()
             .await
             .expect("server failed to accept connection");
 
-        connection
+        let request = connection
             .read_request()
             .await
             .expect("server failed to read request")
-            .expect("client disconnected before sending request")
-    });
+            .expect("client disconnected before sending request");
 
-    let mut client = UnixStream::connect(&socket_path)
-        .await
-        .expect("client failed to connect");
-
-    client
-        .write_all(
-            b"{\"version\":1,\"type\":\"request\",\"id\":42,\"method\":\"mouse.dpi.get\",\"params\":{}}\n",
-        )
-        .await
-        .expect("client failed to send request");
-
-    let request = accept_task.await.expect("server task panicked");
-
-    assert_eq!(request.version, 1);
-    assert_eq!(request.id, 42);
-    assert_eq!(request.method, "mouse.dpi.get");
-    assert!(request.params.is_empty());
+        assert_eq!(request.version, 1);
+        assert_eq!(request.id, 42);
+        assert_eq!(request.method, "mouse.dpi.get");
+        assert!(request.params.is_empty());
+    })
+    .await;
 }
 
 #[tokio::test]
 async fn persistent_connection_receives_multiple_requests() {
-    let temp = tempdir().expect("failed to create temporary directory");
+    let wire = concat!(
+        r#"{"version":1,"type":"request","id":1,"method":"mouse.dpi.get","params":{}}"#,
+        "\n",
+        r#"{"version":1,"type":"request","id":2,"method":"mouse.polling_rate.get","params":{}}"#,
+        "\n",
+    );
+    bounded("persistent_connection_receives_multiple_requests", async {
+        let temp = tempdir().expect("failed to create temporary directory");
 
-    let runtime_dir = temp.path().join("rigctl");
+        let runtime_dir = temp.path().join("rigctl");
 
-    let server = IpcServer::bind(&runtime_dir).expect("failed to bind IPC server");
+        let server = IpcServer::bind(&runtime_dir).expect("failed to bind IPC server");
 
-    let socket_path = server.socket_path().to_path_buf();
+        let socket_path = server.socket_path().to_path_buf();
 
-    let accept_task = tokio::spawn(async move {
+        let mut client = UnixStream::connect(&socket_path)
+            .await
+            .expect("client failed to connect");
+
+        client
+            .write_all(wire.as_bytes())
+            .await
+            .expect("client failed to send requests");
+
         let mut connection = server
             .accept()
             .await
@@ -126,140 +149,203 @@ async fn persistent_connection_receives_multiple_requests() {
             .expect("failed to read second request")
             .expect("expected second request");
 
-        (first, second)
-    });
+        assert_eq!(first.id, 1);
+        assert_eq!(first.method, "mouse.dpi.get");
 
-    let mut client = UnixStream::connect(&socket_path)
-        .await
-        .expect("client failed to connect");
-
-    client
-        .write_all(
-            b"{\"version\":1,\"type\":\"request\",\"id\":1,\"method\":\"mouse.dpi.get\",\"params\":{}}\n\
-{\"version\":1,\"type\":\"request\",\"id\":2,\"method\":\"mouse.polling_rate.get\",\"params\":{}}\n",
-        )
-        .await
-        .expect("client failed to send requests");
-
-    let (first, second) = accept_task.await.expect("server task panicked");
-
-    assert_eq!(first.id, 1);
-    assert_eq!(first.method, "mouse.dpi.get");
-
-    assert_eq!(second.id, 2);
-    assert_eq!(second.method, "mouse.polling_rate.get");
+        assert_eq!(second.id, 2);
+        assert_eq!(second.method, "mouse.polling_rate.get");
+    })
+    .await;
 }
 
 #[tokio::test]
 async fn sends_response_over_unix_socket() {
-    let temp = tempdir().expect("failed to create temporary directory");
+    bounded("sends_response_over_unix_socket", async {
+        let temp = tempdir().expect("failed to create temporary directory");
 
-    let runtime_dir = temp.path().join("rigctl");
+        let runtime_dir = temp.path().join("rigctl");
 
-    let server = IpcServer::bind(&runtime_dir).expect("failed to bind IPC server");
+        let server = IpcServer::bind(&runtime_dir).expect("failed to bind IPC server");
 
-    let socket_path = server.socket_path().to_path_buf();
+        let socket_path = server.socket_path().to_path_buf();
 
-    let server_task = tokio::spawn(async move {
-        let mut connection = server.accept().await.expect("failed to accept connection");
+        let server_task = async move {
+            let mut connection = server.accept().await.expect("failed to accept connection");
 
-        let request = connection
-            .read_request()
+            let request = connection
+                .read_request()
+                .await
+                .expect("failed to read request")
+                .expect("expected request");
+
+            let response =
+                Response::Success(SuccessResponse::new(request.id, serde_json::Map::new()));
+
+            connection
+                .send_response(&response)
+                .await
+                .expect("failed to send response");
+        };
+
+        let mut client = UnixStream::connect(&socket_path)
             .await
-            .expect("failed to read request")
-            .expect("expected request");
+            .expect("failed to connect");
 
-        let response = Response::Success(SuccessResponse::new(request.id, serde_json::Map::new()));
-
-        connection
-            .send_response(&response)
+        let wire = concat!(
+            r#"{"version":1,"type":"request","id":42,"method":"system.status","params":{}}"#,
+            "\n"
+        );
+        client
+            .write_all(wire.as_bytes())
             .await
-            .expect("failed to send response");
-    });
+            .expect("failed to send request");
 
-    let mut client = UnixStream::connect(&socket_path)
-        .await
-        .expect("failed to connect");
+        let read_response = async {
+            let mut reader = BufReader::new(client);
 
-    client
-        .write_all(
-            b"{\"version\":1,\"type\":\"request\",\"id\":42,\"method\":\"system.status\",\"params\":{}}\n",
-        )
-        .await
-        .expect("failed to send request");
+            let mut line = String::new();
 
-    let mut reader = BufReader::new(client);
+            reader
+                .read_line(&mut line)
+                .await
+                .expect("failed to read response");
 
-    let mut line = String::new();
+            let response: Response =
+                serde_json::from_str(line.trim_end()).expect("invalid response");
 
-    reader
-        .read_line(&mut line)
-        .await
-        .expect("failed to read response");
-
-    let response: Response = serde_json::from_str(line.trim_end()).expect("invalid response");
-
-    match response {
-        Response::Success(response) => {
-            assert_eq!(response.id, 42);
-        }
-        Response::Error(_) => {
-            panic!("expected successful response");
-        }
-    }
-
-    server_task.await.expect("server task panicked");
+            match response {
+                Response::Success(response) => {
+                    assert_eq!(response.id, 42);
+                }
+                Response::Error(_) => {
+                    panic!("expected successful response");
+                }
+            }
+        };
+        tokio::join!(server_task, read_response);
+    })
+    .await;
 }
 
 #[tokio::test]
 async fn malformed_client_does_not_break_listener() {
-    let temp = tempdir().expect("failed to create temporary directory");
+    bounded("malformed_client_does_not_break_listener", async {
+        let temp = tempdir().expect("failed to create temporary directory");
 
-    let runtime_dir = temp.path().join("rigctl");
+        let runtime_dir = temp.path().join("rigctl");
 
-    let server = IpcServer::bind(&runtime_dir).expect("failed to bind IPC server");
+        let server = IpcServer::bind(&runtime_dir).expect("failed to bind IPC server");
 
-    let socket_path = server.socket_path().to_path_buf();
+        let socket_path = server.socket_path().to_path_buf();
 
-    let server_task = tokio::spawn(async move {
-        let mut bad_connection = server.accept().await.expect("failed to accept bad client");
+        let server_task = async move {
+            let mut bad_connection = server.accept().await.expect("failed to accept bad client");
 
-        assert!(bad_connection.read_request().await.is_err());
+            assert!(bad_connection.read_request().await.is_err());
 
-        drop(bad_connection);
+            drop(bad_connection);
 
-        let mut good_connection = server.accept().await.expect("failed to accept good client");
+            let mut good_connection = server.accept().await.expect("failed to accept good client");
 
-        good_connection
-            .read_request()
+            good_connection
+                .read_request()
+                .await
+                .expect("valid request failed")
+                .expect("expected valid request")
+        };
+
+        let mut bad_client = UnixStream::connect(&socket_path)
             .await
-            .expect("valid request failed")
-            .expect("expected valid request")
-    });
+            .expect("bad client failed to connect");
 
-    let mut bad_client = UnixStream::connect(&socket_path)
-        .await
-        .expect("bad client failed to connect");
+        bad_client
+            .write_all(b"{not valid json}\n")
+            .await
+            .expect("failed to send malformed request");
 
-    bad_client
-        .write_all(b"{not valid json}\n")
-        .await
-        .expect("failed to send malformed request");
+        drop(bad_client);
 
-    drop(bad_client);
+        let mut good_client = UnixStream::connect(&socket_path)
+            .await
+            .expect("good client failed to connect");
 
-    let mut good_client = UnixStream::connect(&socket_path)
-        .await
-        .expect("good client failed to connect");
+        let wire = concat!(
+            r#"{"version":1,"type":"request","id":99,"method":"system.status","params":{}}"#,
+            "\n"
+        );
+        good_client
+            .write_all(wire.as_bytes())
+            .await
+            .expect("failed to send valid request");
 
-    good_client
-        .write_all(
-            b"{\"version\":1,\"type\":\"request\",\"id\":99,\"method\":\"system.status\",\"params\":{}}\n",
-        )
-        .await
-        .expect("failed to send valid request");
+        let request = server_task.await;
 
-    let request = server_task.await.expect("server task panicked");
+        assert_eq!(request.id, 99);
+    })
+    .await;
+}
 
-    assert_eq!(request.id, 99);
+#[tokio::test]
+async fn public_client_and_server_transport_preserve_requests_and_both_response_statuses() {
+    bounded("public client/server transport contract", async {
+        let temp = tempdir().expect("create transport directory");
+        let server = IpcServer::bind(temp.path()).expect("bind public server");
+        let request = rigctl_ipc::Request::new(
+            73,
+            "fixture.echo",
+            serde_json::json!({"value":800})
+                .as_object()
+                .unwrap()
+                .clone(),
+        );
+        let mut client = rigctl::client::IpcClient::connect(server.socket_path())
+            .await
+            .expect("connect public client");
+        let mut connection = server.accept().await.expect("accept public client");
+        for response in [
+            Response::Success(SuccessResponse::new(
+                request.id,
+                serde_json::json!({"value":800})
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            )),
+            Response::Error(rigctl_ipc::ErrorResponse::new(
+                request.id,
+                rigctl_ipc::RigCtlError::new(
+                    rigctl_ipc::error_codes::UNSUPPORTED_OPERATION,
+                    "Fixture operation unavailable",
+                ),
+            )),
+        ] {
+            let serve = async {
+                assert_eq!(
+                    connection
+                        .read_request()
+                        .await
+                        .expect("decode public request"),
+                    Some(request.clone())
+                );
+                connection
+                    .send_response(&response)
+                    .await
+                    .expect("encode public response");
+            };
+            let call = async {
+                assert_eq!(
+                    client
+                        .request(&request)
+                        .await
+                        .expect("decode public response"),
+                    response
+                );
+            };
+            tokio::join!(serve, call);
+        }
+        drop(connection);
+        drop(client);
+        server.shutdown().expect("clean up test-owned endpoint");
+        assert!(!temp.path().join("rigctld.sock").exists());
+    })
+    .await;
 }
