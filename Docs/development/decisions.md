@@ -70,6 +70,7 @@ Later entries identify their own scope.
 | [D013](#d013-nonfatal-journal-integration-with-stderr-diagnostics) | Nonfatal journal integration with stderr diagnostics | Accepted |
 | [D014](#d014-minimal-development-user-service) | Minimal development user service | Accepted |
 | [D015](#d015-test-owned-peers-and-focused-support-modules) | Test-owned peers and focused support modules | Accepted |
+| [D016](#d016-foundation-completion-boundary-and-integration-contracts) | Foundation completion boundary and integration contracts | Accepted plan; implementation pending |
 
 ## D001 Library-owned lifecycle
 
@@ -554,15 +555,72 @@ operation, version policy and hardware behavior remain future work.
 [client/transport contracts](../tests/ipc.md#client-contracts),
 [test inventory](../tests/README.md).
 
+## D016 Foundation completion boundary and integration contracts
+
+**Recorded:** 2026-11-30 · **Status:** Accepted plan; implementation pending · **Scope:** Finish v0.1 Foundation
+
+**Context:** Original issues #1–#11 establish tested components, but the daemon
+still binds without serving, the CLI remains a placeholder, and configuration is
+not loaded at startup. Closing those issues does not complete the product's
+Foundation milestone. The user authorized autonomous completion planning after
+review of all existing documentation, without starting implementation.
+
+**Decision:** Use five ordered work packages: F01 protocol/client safeguards,
+F02 production dispatch and read-only `system.status`, F03 actual CLI commands,
+F04 read-only startup configuration, and F05 integrated completion evidence.
+The [completion plan](../plans/foundation/README.md) defines the exact boundary,
+dependencies, issue drafts, acceptance gates and implementation workflow.
+Detailed wire policy lives in the [IPC reference](../design/ipc.md#planned-foundation-ipc-contracts).
+
+Select bounded connections, admitted requests, response/event buffers, frame/write/
+handler/CLI deadlines, unambiguous ID recovery and duplicate/version validation.
+Keep the original v1 envelopes, stable errors, privacy boundaries, standard socket,
+user-level service and identity-aware cleanup. Unknown methods remain
+`invalid_request`; event shapes are reserved without inventing subscription support.
+Status reports actual implementation/research-disabled states, not invented device
+presence. Local help/version never need a daemon. `--json` preserves requested
+result objects and errors; no-command invocation becomes local usage failure.
+
+Global configuration is optional only when genuinely absent: use documented absent
+defaults in memory. Read/parse/path errors yield degraded diagnostic status rather
+than preventing all inspection or silently applying defaults. Validate only a
+configured mouse reference structurally; keyboard/EQ references remain inert.
+Restart observes edits. No startup writes, live reload, hardware application,
+empty state-file schema, fake active profile or automatic stale-socket deletion.
+
+**Reasoning:** A real command flow is the smallest useful proof that components
+work together. Explicit resource/error/startup rules prevent implementation agents
+from selecting incompatible policies or reopening every schema question. Keeping
+the diagnostic daemon available does not authorize future hardware operations on
+invalid configuration. A missing active-state schema is deliberate until an actual
+subsystem has successfully applied something meaningful to persist.
+
+**Consequences:** D002's bind-only scope and D003's placeholder startup are extended
+by a selected future plan, not retroactively described as implemented. F04 must
+preserve D010's independent runtime availability and D011's strict explicit parsers;
+optional startup absence is a distinct typed outcome. D012–D015 retain their storage,
+logging, service and test contracts. F05 verifies actual executables, task shutdown,
+read-only behavior, developer installation of both binaries and isolated service
+evidence. Real login/logout remains a separate explicit session test. Hardware,
+subscriptions/producers, active-state persistence and production packaging remain
+owned by the milestones/triggers listed in the plan. No GitHub issues, commits,
+services or implementation changes are created by this planning work.
+
+**References:** [Source audit](../plans/foundation/source-audit.md),
+[issue draft sequence](../plans/foundation/README.md#implementation-order),
+[completion checklist](../plans/foundation/README.md#verification-and-completion-gate).
+
 ## Open questions and deferred work
+
+Foundation dispatch, status fields and resource/error policy are selected in
+D016/F01–F02; implementation is pending. Event subscriptions stay with the first
+real producer rather than being implied by a status handler.
 
 These are not accepted decisions:
 
 - **Subsystem development order:** Mouse, keyboard, and audio implementation
   priority remains undecided. Existing roadmap orderings should be reconciled when
   a priority is chosen.
-- **Request dispatch:** Define its follow-up scope and track it explicitly before
-  adding handlers, status response fields, or event subscription behavior.
 - **Crash recovery:** Decide whether and how a future startup can identify a stale
   socket without interfering with a live instance.
 - **Backend execution and shutdown:** Actual hardware integrations will determine

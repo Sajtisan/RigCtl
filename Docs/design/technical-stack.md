@@ -309,6 +309,14 @@ Expected responsibilities:
 
 The daemon should avoid unnecessary polling and remain mostly idle when possible.
 
+The [Foundation completion plan](../plans/foundation/README.md) selects the missing
+integration work and its exit criteria. These are planned contracts, not current
+runtime behavior: bounded request serving/status, a real CLI and read-only startup
+configuration. The [planned IPC contract](./ipc.md#planned-foundation-ipc-contracts)
+owns exact limits, error recovery and status fields. See
+[D016](../development/decisions.md#d016-foundation-completion-boundary-and-integration-contracts)
+for diagnostic availability, optional configuration and explicit state/event deferrals.
+
 The current lifecycle implementation lives in the daemon library, with a thin
 Tokio executable entry point. Production startup registers SIGINT and SIGTERM
 handlers before binding the socket. Tests can provide an explicit runtime directory
@@ -1280,7 +1288,11 @@ It may contain:
 
 RigCtl will not implement its own package/module manager. Installation and removal remain the responsibility of the operating system package manager.
 
-The service file is part of normal RigCtl installation. The exact package-time enablement mechanism and `systemctl --user` instructions remain to be defined, but the required end state is automatic daemon startup on future user logins after installation and configuration.
+The service file is part of the development installation described in the
+[user-service guide](../development/systemd.md). Exact release package-time
+enablement remains to be defined. The required end state is opt-in automatic
+startup with the user manager after installation/configuration; real session
+behavior remains a separate test, including existing linger/multiple-session policy.
 
 ---
 

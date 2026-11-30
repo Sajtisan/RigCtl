@@ -6,6 +6,11 @@ It is designed around a single user-level daemon (`rigctld`) and a small command
 
 > **Status:** Early development. The architecture and project plan are defined, while the initial implementation is being built out. Hardware support listed below is planned unless explicitly marked otherwise.
 
+The original Foundation issues are complete, but production request dispatch,
+working CLI commands and startup configuration integration are still pending.
+The [Foundation completion plan](./Docs/plans/foundation/README.md) defines five
+follow-up work packages and an application-level completion checklist.
+
 ## Goals
 
 RigCtl focuses on:
