@@ -56,7 +56,9 @@ cargo fmt --all --check
 
 ## Suite map
 
-Inventory updated on 2026-11-30 for issue #11, building on issues #4–#9: lifecycle, errors, paths,
+Inventory updated on 2026-11-30 for issue #25: 136 passing ordinary tests and one
+ignored journal probe. See [Foundation safeguards](./ipc.md#issue-25-foundation-safeguards).
+The issue #11 inventory built on issues #4–#9: lifecycle, errors, paths,
 global/mouse parsing, safe replacement, and logging. Issue #10 adds static and live
 [user-service checks](./systemd.md), not additional Rust tests.
 The clean issue #11 baseline already had 107 ordinary tests and one ignored probe.
@@ -66,13 +68,15 @@ Issue #11 adds seven ordinary tests and retains all existing scenarios. See the
 | Suite | Count | Test level | Documentation |
 | --- | --- | --- | --- |
 | `rigctl-ipc/tests/protocol_v1.rs` | 7 | Public data-contract integration tests | [Protocol and transport](./ipc.md#protocol-contracts) |
+| `rigctl-ipc/tests/status.rs` | 3 | Typed status contracts and literal fixtures | [Foundation safeguards](./ipc.md#issue-25-foundation-safeguards) |
+| `rigctld/tests/request_validation.rs` | 3 | Duplicate-aware identity recovery, strict envelope validation and versions | [Foundation safeguards](./ipc.md#issue-25-foundation-safeguards) |
 | `rigctld/src/ipc/framing.rs` | 6 | Unit tests of private framing behavior | [Protocol and transport](./ipc.md#jsonl-framing) |
 | `rigctld/src/ipc/codec.rs` | 4 | Unit tests of request decoding | [Protocol and transport](./ipc.md#request-decoding) |
-| `rigctld/tests/ipc_server.rs` | 7 | Transport integration tests using real temporary sockets | [Protocol and transport](./ipc.md#unix-socket-transport) |
+| `rigctld/tests/ipc_server.rs` | 8 | Transport integration tests using real temporary sockets | [Protocol and transport](./ipc.md#unix-socket-transport) |
 | `rigctld/tests/app_lifecycle.rs` | 12 | Library lifecycle integration tests | [Daemon lifecycle](./daemon-lifecycle.md#application-lifecycle) |
 | `rigctld/tests/daemon_process.rs` | 8 | Child-process integration tests | [Daemon lifecycle](./daemon-lifecycle.md#executable-behavior) |
 | `rigctl-ipc/tests/errors.rs` | 4 | Error wire contracts, stable vocabulary, optional details and forward compatibility | [Error tests](./errors.md) |
-| `rigctl/src/client.rs` | 4 | Client framing limits, error boundary and injected runtime endpoint tests | [Error tests](./errors.md) |
+| `rigctl/src/client.rs` | 11 | Client framing, error boundary, injected deadlines, cancellation and partial I/O tests | [Error tests](./errors.md) |
 | `rigctl/tests/errors.rs` | 7 | Mapping, rendering, stream, exit and CLI process tests | [Error tests](./errors.md) |
 | `rigctld/src/ipc/codec.rs` error boundary module | 3 | Typed failure mapping and JSONL error writing | [Error tests](./errors.md) |
 | `rigctld/tests/errors.rs` | 3 | Lifecycle and transport public mapping tests | [Error tests](./errors.md) |
@@ -82,8 +86,8 @@ Issue #11 adds seven ordinary tests and retains all existing scenarios. See the
 | `rigctld/src/persistence.rs` | 4 | Controlled failure injection, ordering, cleanup, temporary names, safe errors | [Configuration](./config.md#safe-replacement-issue-8) |
 | `rigctld/tests/persistence.rs` | 6 | Complete replacement, validation boundaries, permissions, symlinks/hardlinks, real filesystem failures | [Configuration](./config.md#safe-replacement-issue-8) |
 | `rigctld/src/logging.rs` | 9 (+1 ignored) | Isolated subscribers, injected journal failure, lifecycle fields/secrets/errors, child global install; separate real-journal probe | [Logging](./logging.md) |
-| `rigctl/tests/ipc_client.rs` | 5 | Public client against controlled Unix peers: IDs, events, unavailable endpoints, malformed frames, oversized sends | [Client contracts](./ipc.md#client-contracts) |
-| **Total** | **114 (+1 ignored)** | | |
+| `rigctl/tests/ipc_client.rs` | 13 | Public client against controlled Unix peers: IDs, events, unavailable endpoints, malformed frames, oversized sends | [Client contracts](./ipc.md#client-contracts) |
+| **Total** | **136 (+1 ignored)** | | |
 
 Cargo also reports successful targets with zero unit tests or documentation tests;
 these are not additional coverage. The two codec rows describe separate modules

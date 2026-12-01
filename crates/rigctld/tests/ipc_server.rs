@@ -349,3 +349,32 @@ async fn public_client_and_server_transport_preserve_requests_and_both_response_
     })
     .await;
 }
+
+#[tokio::test]
+async fn validated_request_errors_preserve_stream_and_next_request() {
+    use rigctld::ipc::RequestValidation;
+    bounded("recoverable validation on persistent transport", async {
+        let directory = tempdir().unwrap();
+        let server = IpcServer::bind(directory.path().join("rigctl")).unwrap();
+        let mut peer = UnixStream::connect(server.socket_path()).await.unwrap();
+        let mut connection = server.accept().await.unwrap();
+        peer.write_all(concat!(
+            "{\"version\":2,\"type\":\"request\",\"id\":0,\"method\":\"system.status\",\"params\":{}}\n",
+            "{\"version\":1,\"type\":\"request\",\"id\":1,\"method\":\"system.status\",\"params\":{}}\n"
+        ).as_bytes()).await.unwrap();
+        let Some(RequestValidation::Reply(reply)) = connection.read_validated_request().await.unwrap() else { panic!("expected version rejection") };
+        connection.send_response(&reply).await.unwrap();
+        let mut peer = BufReader::new(peer);
+        let mut line = String::new();
+        peer.read_line(&mut line).await.unwrap();
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&line).unwrap(), serde_json::json!({
+            "version":1,"type":"response","id":0,"status":"error",
+            "error":{"code":"protocol_mismatch","message":"Unsupported IPC protocol version","details":{"supported_versions":[1]}}
+        }));
+        let Some(RequestValidation::Request(request)) = connection.read_validated_request().await.unwrap() else { panic!("subsequent request rejected") };
+        assert_eq!(request.id, 1);
+        peer.get_mut().write_all(b"{\"type\":\"request\",\"id\":1,\"id\":1}\n").await.unwrap();
+        assert!(matches!(connection.read_validated_request().await.unwrap(), Some(RequestValidation::Close)));
+        drop(connection); // The future production owner must enforce Close.
+    }).await;
+}

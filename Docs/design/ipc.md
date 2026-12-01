@@ -13,7 +13,8 @@ contract changes should update this reference, its shared types and tests, and t
 [decision log](../development/decisions.md) where the choice is significant.
 The original reference records the baseline wire contract. The later
 [planned Foundation section](#foundation-implementation-plan) selects missing
-status/resource semantics under D016; documentation changes implement no feature.
+status/resource semantics under D016. Issue #25 implements the library subset
+described below; production daemon/CLI integration remains planned.
 
 ## Implementation status
 
@@ -22,9 +23,9 @@ lifecycle implementation. It does not imply a released or merged feature.
 
 | Layer | Current behavior |
 | --- | --- |
-| Shared message types | Request, success/error response, event, version constant, and error object are implemented in `rigctl-ipc` |
-| Daemon transport components | Binding, accepting streams, JSONL framing, request decoding, and response writing are implemented as library operations |
-| Client transport library | Sending requests, matching responses by ID, and buffering interleaved events are implemented; error-response decoding has socket-pair coverage, out-of-order correlation and event buffering have test-owned peer coverage |
+| Shared message types | v1 envelopes, shared errors, and typed `SystemStatus` result structures with extensible state strings are implemented in `rigctl-ipc` |
+| Daemon transport components | Binding, accepting streams, JSONL framing, legacy decoding, duplicate-aware validation with Reply/Close outcomes, and response writing are library operations |
+| Client transport library | Four admitted IDs, bounded replies/events, strict peer validation, 2-second connect and 5-second total transactions, cancellation/partial-I/O invalidation; controlled peer tests |
 | Production daemon | Binds and owns the listener, then waits for shutdown; it does not call the accept/read/dispatch operations |
 | Methods and subscriptions | No production methods, subscription handler, or event producer is implemented |
 | User-facing CLI | Placeholder with `--json` and usage-error rendering; reusable output/exit policy exists, but commands do not drive the client library yet |
@@ -35,10 +36,10 @@ for readability; an actual message must be encoded on one line and terminated
 with a newline.
 
 Current Rust types require JSON objects for `params`, `result`, `data`, and present
-error `details`. Deserializing a request does not itself verify that its numeric
-version is supported or that its method/parameters are semantically valid.
-Unknown-field rejection is implemented for success/error response structures;
-do not infer a universal unknown-field policy for every message from that.
+error `details`. Public Serde constructors retain their original permissiveness. The new daemon
+validator and client receive boundary enforce strict outer envelopes, duplicate
+keys and supported versions. Method installation remains the future dispatcher’s
+responsibility; status params must be empty. Payload objects retain v1 semantics.
 
 RigCtl will use Inter-Process Communication (IPC) over a Unix domain stream socket between `rigctld`, the `rigctl` CLI, and the future Quickshell UI.
 
@@ -276,8 +277,8 @@ The CLI normally opens a short-lived connection, sends one request, receives its
 ## Protocol failures
 
 This is the required behavior for future production request handling. The current
-lifecycle skeleton does not accept requests or generate these replies; its codec
-only exposes decoding errors to its caller.
+lifecycle skeleton does not accept requests or generate these replies; its legacy codec
+exposes decoding errors and the new validator exposes explicit Reply/Close decisions.
 
 If a request uses an unsupported protocol version but can still be parsed well enough to recover its ID, the daemon returns `protocol_mismatch` in a normal v1 response envelope and reports its supported version in `details`.
 
@@ -393,9 +394,9 @@ diagnostics. `rigctld::run()` now returns `Result<(), RigCtlError>`; the lower-l
 `RequestReadError` preserves typed I/O, oversize and EOF causes instead of
 flattening them into strings; its legacy `Frame(String)` variant remains available
 for callers. No wire shape changes. Decode failure conversion does not authorize
-an error response without a recoverable request ID; connection policy and dispatch
-remain future work. `protocol_mismatch` is reserved for unsupported IPC versions;
-version validation is not newly implemented here.
+an error response without a recoverable request ID; the production owner must enforce the new validator’s Reply/Close outcome.
+`protocol_mismatch` is now produced by request/client version validation. Dispatch
+and production connection policy remain F02 work.
 
 IPC responses and CLI output are different contracts. `rigctl::output::Output`
 prints successful objects directly in JSON mode and errors as `{"error":...}`,
@@ -407,8 +408,8 @@ including future unknown codes, map to `1`. Success maps to `0`.
 
 The executable currently uses this path only for its placeholder result and usage
 errors with optional `--json`; real commands and client dispatch do not exist yet.
-Hardware-specific mappings, production retry/timeout policies and recovery are not
-implemented; daemon lifecycle logging is implemented. Future backends must construct safe public context at their owning
+Hardware-specific mappings and server timeout/recovery integration remain planned;
+client deadlines without retries and daemon lifecycle logging are implemented. Future backends must construct safe public context at their owning
 boundary and keep raw errors local. Partial application remains failure; optional
 rollback context must not imply transactional behavior.
 
@@ -418,17 +419,17 @@ See [protocol and transport tests](../tests/ipc.md) for exact implemented covera
 In particular, fixture names do not prove a production method exists, and the
 transport suite does not test a running request dispatcher.
 
-Work remaining includes production request dispatch, recoverable-envelope error
-handling, protocol-version validation, operation-specific schemas, event
-subscription/production, and end-to-end client/daemon tests. The Foundation limits,
-timeout, duplicate-ID and compatibility choices are selected below but remain
-unimplemented. Event producers/subscriptions remain outside that milestone gate.
+Work remaining includes production dispatch, applying validation outcomes in the
+accept loop, server limits/deadlines, CLI integration, further operation schemas,
+and executable-to-executable tests. Client safeguards and status data types below
+are implemented; event producers/subscriptions remain outside the milestone gate.
 
 ## Foundation implementation plan
 
 The following contracts were selected on 2026-11-30 under
 [decision D016](../development/decisions.md#d016-foundation-completion-boundary-and-integration-contracts).
-They are **planned, not implemented**. The current implementation-status table
+F01 library contracts are implemented for issue #25; F02 server and F03 CLI
+integration remain planned. The current implementation-status table
 above remains authoritative for existing code. See the
 [Foundation completion plan](../plans/foundation/README.md) and F01–F05 for
 implementation order, scope and acceptance tests. Event/subscription examples
@@ -531,8 +532,8 @@ validation remain daemon-owned. No D-Bus, HID, Bluetooth, or PipeWire calls occu
 ```
 
 This is the successful **result object**, wrapped by the existing IPC success
-envelope and printed directly by `rigctl status --json`. It is a planned contract,
-not a currently working response. Version comes from daemon package metadata;
+envelope and eventually printed directly by `rigctl status --json`. Its shared
+data types exist; no production handler or CLI command produces this response yet. Version comes from daemon package metadata;
 uptime is monotonic milliseconds since application startup begins (including
 configuration load), represented as a nonnegative `u64` with saturating conversion.
 No wall-clock assumptions, uptime writes, fake battery/device fields, device scans,
@@ -566,3 +567,70 @@ A successful status call returns exit 0 even when configuration is degraded: the
 diagnostic query succeeded and its result exposes the error. Startup transport or
 signal failures remain fatal with daemon exit 1. `status` must not conceal degraded
 configuration in human output; display the state and controlled error message.
+
+## Issue 25 library contracts
+
+Implemented in the working tree on 2026-11-30. D016 limits and wire choices are
+unchanged. The historical `Planned` headings above retain their link anchors;
+server defaults in that table remain F02 work, including 16 connections, server
+four-request admission, frame/idle/handler/write deadlines and shutdown draining.
+
+- `rigctl_ipc::SystemStatus` and its nested structs model every selected field.
+  Nullable fields are required even when null. Known state enums retain stable
+  spellings and `Unknown(String)` preserves future values. Additive result keys
+  are allowed; the client returns the original result object after validating it,
+  including `daemon.protocol_version == 1`. Construction, uptime calculation and
+  configuration/subsystem truth remain application responsibilities.
+- `rigctld::ipc::validate_request(&[u8]) -> RequestValidation` produces `Request`,
+  correlated v1 `Reply`, or `Close`. It bounds payloads, preserves duplicate root
+  keys, recovers only unique request type/u64 ID, rejects unknown/missing/duplicate
+  envelope fields, checks typed u32 version/nonempty method/object params, and
+  checks empty status params after version validation. Unsupported versions reply
+  with `protocol_mismatch` and `supported_versions: [1]`. Structural failures with
+  identity use `invalid_request`; ambiguous/broken input closes without a reply.
+  `IpcConnection::read_validated_request()` exposes this path after JSONL framing.
+  Its owner must drop on Close/framing failure and write Reply before continuing.
+  Legacy `read_request()` remains a low-level compatible decoder. Neither API
+  installs a method; F02 must reject uninstalled names as `invalid_request`.
+- The client admits four requests, registers IDs only after a complete write,
+  and counts buffered replies until consumed. Duplicate local IDs and excess sends
+  yield `conflict` before writing; receiving an unregistered/consumed ID also
+  yields local `conflict`. Completed IDs can be reused. At most four admitted
+  reply objects exist (at most three buffered while waiting for the fourth).
+- Events retain FIFO order and original received payload byte accounting, excluding
+  newline and including whitespace. Caps are 16 entries and 1,048,576 aggregate
+  bytes. Overflow closes with `transport_error`, with no eviction. Pop releases
+  bytes. Each response/event frame is separately limited to 1,048,576 bytes.
+- Strict peer validation rejects duplicate/unknown outer fields, invalid types,
+  IDs/statuses/shapes and invalid error objects before buffering. Unknown public
+  code strings and absent/null/object details remain accepted. Additive metadata
+  inside the shared error object retains its existing permissive decoding; strict
+  unknown-field rejection applies to outer envelopes. Unsupported typed
+  u32 versions use `protocol_mismatch`; other malformed/unsolicited/duplicate replies
+  use `invalid_request`. Event names must be nonempty; events cannot carry IDs.
+- `connect()`/`connect_default()` use a two-second sub-deadline.
+  `request()` bounds send/receive to five seconds. New `transact_default()` owns a
+  complete connection and bounds endpoint resolution/connect/send/receive to five
+  seconds total, including the two-second connection sub-deadline. Progress never
+  resets a deadline; there are no retries. Independent pipeline send/receive
+  operations retain caller-owned deadlines. Resource caps and timing values are private and test
+  caps/durations/connection futures are injectable; Tokio test time is dev-only.
+- I/O futures own both socket halves until successful completion. Timeout,
+  cancellation, partial I/O, invalid peers, EOF or overflow cannot restore the
+  stream. Later operations return `Unusable` (public `daemon_unavailable`), and
+  events on an invalidated client cannot be retrieved. Pre-write admission,
+  serialization and size failures preserve usability and admission state.
+  Missing/refused endpoints and disconnects retain `daemon_unavailable`/exit 3;
+  timeout is `timeout`/exit 1; other error mappings above are preserved.
+
+Existing method signatures and v1 serialization are preserved. `IpcClientError`
+adds typed conflict, invalid-message, protocol-mismatch, overflow, timeout and
+unusable variants; external exhaustive matches must account for them. The hidden
+shared `wire::Envelope` is a data-only duplicate-preserving root representation,
+not routing or application logic. No new package dependencies or lockfile changes;
+Tokio `time` is enabled for the client in production and `test-util` for tests.
+
+See the [test inventory](../tests/ipc.md#issue-25-foundation-safeguards) for literal
+wire and controlled-peer evidence. No production handler, accept loop, CLI command,
+configuration integration, subscription, retry, service or hardware operation is
+introduced by issue #25.

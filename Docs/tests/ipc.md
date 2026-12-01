@@ -29,9 +29,8 @@ original; explicit JSON comparisons also catch accidental wire-format changes.
 
 **Limits:** The version-constant assertion does not test rejection of unsupported
 versions by a running server. Present optional details and the full error-code
-vocabulary are covered by the separate [error suite](./errors.md). The client suite
-uses IDs 0 and `u64::MAX`; rejection of out-of-range JSON IDs and every malformed
-envelope combination remain untested.
+vocabulary are covered by the separate [error suite](./errors.md). The issue #25 suites below independently exercise integer boundaries and
+malformed/duplicate/version-invalid envelopes; no running dispatcher is implied.
 
 ## JSONL framing
 
@@ -54,8 +53,8 @@ six tests use in-memory byte slices and buffered readers, so no socket is needed
 | `clean_eof_returns_none` | EOF before any message bytes returns no frame rather than an error |
 
 **Limits:** Oversize rejection is tested at the framing helper. This suite does
-not demonstrate isolation of an oversized client in the production daemon. Exact
-limit acceptance and all combinations of buffer boundaries are not tested.
+not demonstrate isolation of an oversized client in the production daemon. Client framing tests exercise exact-limit acceptance across small and large
+buffers; validator tests accept exactly 1 MiB and reject one byte more.
 
 ## Request decoding
 
@@ -65,7 +64,8 @@ limit acceptance and all combinations of buffer boundaries are not tested.
 cargo test -p rigctld --lib ipc::codec::tests
 ```
 
-These four tests pass in-memory JSONL input through the request reader.
+These four tests pass in-memory JSONL input through the legacy request reader.
+The duplicate-aware production-boundary validator has separate tests below.
 
 | Test | Behavior verified |
 | --- | --- |
@@ -141,13 +141,57 @@ through decoding and JSON rendering.
 
 Peers use literal JSON frames for independent wire expectations. They neither
 subscribe to events nor implement a method dispatcher. Every socket scenario has
-a five-second test deadline; this does not add a production timeout. The daemon's
+a five-second coordination deadline, distinct from the new production deadline
+policy. Reliability unit tests additionally inject shorter production deadlines. The daemon's
 production lifecycle still binds only. CLI executable tests still cover its current
 placeholder/usage behavior; operation/unavailable results exercise its reusable
 client/output APIs, not a command that the executable does not implement.
 
-Future work: unsupported protocol-version policy, duplicate/unsolicited response
-policy and pending-queue limits, event subscriptions, request dispatch, real CLI
-commands, and production timeout/cancellation semantics. These require production
-features or policy decisions. No acceptance of other versions is asserted as a
-supported negotiation policy.
+Future work: production dispatch and server deadlines/admission, event
+subscriptions, actual CLI commands and executable-to-executable integration.
+The client now rejects unsupported versions; no version negotiation is provided.
+
+## Issue 25 Foundation safeguards
+
+The 2026-11-30 working-tree suite contains 136 passing tests and one ignored real
+journal probe. These additions are libraries, not production handlers/commands.
+
+| Source / command | Count | Independently exercised behavior |
+| --- | --- | --- |
+| [status.rs](../../crates/rigctl-ipc/tests/status.rs), `cargo test -p rigctl-ipc --test status --locked` | 3 | Literal status/error fixtures; MAX uptime; configured/degraded references; unknown states and additive keys; missing required nullable fields; malformed field/error types |
+| [request_validation.rs](../../crates/rigctld/tests/request_validation.rs), `cargo test -p rigctld --test request_validation --locked` | 3 | Broken/empty/invalid UTF-8/non-object input; duplicate root keys including escaped ID spelling; missing/bad types; 0/MAX IDs, oversized IDs and u32 versions; reliable-ID v1 replies versus Close; safe diagnostics; exact 1 MiB boundary |
+| [ipc_server.rs](../../crates/rigctld/tests/ipc_server.rs), `cargo test -p rigctld --test ipc_server --locked` | 8 total | Adds literal version-error response followed by a valid request on the same stream and an ambiguous-ID Close decision; test owner enforces closure |
+| [ipc_client.rs](../../crates/rigctl/tests/ipc_client.rs), `cargo test -p rigctl --test ipc_client --locked` | 13 total | Local duplicate rejection below capacity and four/fifth admission; no rejected-send bytes; reuse after consume; pending replies retain slots; duplicate buffered/consumed and unsolicited replies; strict duplicate/version/type/shape checks; unknown codes/details and additive shared-error metadata; status validation with original additive object preservation; oversized incoming invalidation |
+| [client.rs](../../crates/rigctl/src/client.rs), `cargo test -p rigctl --lib --locked` | 11 total | Adds injected connection and total deadlines; exactly one connection attempt; total deadline despite event/partial-reply progress; cancellation while idle/partially read and partially written; write timeout with a proven partial frame; EOF/write errors; unusable follow-up operations and socket closure |
+
+Peer-wire checks now live in [client/validation.rs](../../crates/rigctl/src/client/validation.rs);
+reliability tests live in [client/reliability_tests.rs](../../crates/rigctl/src/client/reliability_tests.rs).
+Test registration helpers send and verify real requests before supplying replies.
+
+The reliability suite also injects smaller admission/count/byte caps through the
+same production path, without adding public tuning settings.
+
+The client integration queue test sends literal event frames at exactly 16 entries
+and 1 MiB aggregate payload bytes, then one entry/byte above. It verifies FIFO,
+no eviction, closure on overflow, and budget reuse after popping events. Whitespace
+and all received payload bytes count; newlines do not. Four reversed replies exercise
+the maximum reachable pending buffer (three buffered plus the requested response),
+then prove buffered replies still consume admission slots.
+
+Malformed-reply fixtures register requests through successful production sends.
+The consumed-ID call now expects local `conflict`; it never returns an old reply.
+The shared error socket-pair fixture also registers its request. Validation is never
+weakened to accommodate an unsolicited fixture.
+
+Connection-deadline tests inject a stalled connection future holding a test-owned
+socket pair: this avoids platform-specific Unix listen-backlog behavior. These use
+Tokio paused time; real socket progress tests use a 50 ms injected total deadline.
+Cancellation tests poll/drop owned futures, and partial-write tests observe a prefix
+or a short unterminated payload before asserting closure. All peers/futures are owned;
+no background retries or detached tasks are used. The read/write operations exposed
+for manual pipelining intentionally depend on caller deadlines; the complete CLI
+transaction API supplies the five-second bound.
+
+Normal tests never probe the real journal, user configuration, services or hardware.
+Server timeout/drain/admission policies, actual unknown-method dispatch and CLI
+commands remain #26–#28 integration work.

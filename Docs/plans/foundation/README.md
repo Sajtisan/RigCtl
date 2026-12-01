@@ -1,6 +1,6 @@
 # Finish v0.1 — Foundation
 
-**Recorded:** 2026-11-30 · **Status:** Accepted implementation plan; not implemented
+**Recorded:** 2026-11-30 · **Status:** F01 implemented in working tree; F02–F05 pending
 
 [Documentation index](../../README.md) · [Decision D016](../../development/decisions.md#d016-foundation-completion-boundary-and-integration-contracts)
 
@@ -12,7 +12,7 @@ daemon cleanly—even after malformed or stalled clients. No physical hardware i
 required. A working development user service and reproducible automated evidence
 support this flow. Closing the original eleven issues alone does not establish it.
 
-This is a plan for finishing integration, not a claim that these features exist.
+F01 supplies library safeguards and types; the remaining integration is planned.
 The clean planning baseline is commit `400af9e`, the issue #11 implementation;
 its recorded suite contains 114 passing ordinary tests and one ignored journal
 probe. PR #23 carries that work. Check current `main` before implementation.
@@ -21,8 +21,8 @@ probe. PR #23 carries that work. Check current `main` before implementation.
 
 | Area | Implemented evidence | Work still required |
 | --- | --- | --- |
-| Workspace and errors | Three crates; v1 envelopes; stable error vocabulary/output helpers | Method contract types and production protocol validation |
-| Transport | Socket listener/client, framing, correlation, interleaved-event tests | Owned accept loop, dispatch, limits, peer validation, bounded CLI calls |
+| Workspace and errors | Three crates; v1 envelopes; stable error vocabulary/output helpers | Production dispatch using the new typed status and request validator |
+| Transport | Socket listener/client, framing, correlation, interleaved-event tests | Owned accept loop, dispatch, server limits and CLI wiring; client limits/deadlines now implemented |
 | Daemon | Logging, signals, listener ownership and cleanup | Serve clients; own loaded configuration and status |
 | CLI | Placeholder, JSON/error renderer and exit policy | clap command parsing and actual daemon calls |
 | Configuration | XDG paths, strict global/mouse parsing, safe explicit replacement | Read-only startup policy, reference diagnostics and in-memory snapshot |
@@ -87,8 +87,8 @@ persist configured defaults as if they were verified hardware state.
 
 The [planned production IPC contract](../../design/ipc.md#planned-foundation-ipc-contracts)
 is the single detailed source for limits, deadlines, request recovery, duplicate
-IDs, client queue policies and shutdown handling. These are selected defaults for
-F01/F02, not existing behavior. They preserve v1 envelopes and the 1 MiB message
+IDs, client queue policies and shutdown handling. F01 client limits/deadlines and validation libraries are implemented; F02 server
+limits/deadlines and production dispatch remain planned. They preserve v1 envelopes and the 1 MiB message
 limit; changing them requires a documented decision.
 
 ## system.status v1

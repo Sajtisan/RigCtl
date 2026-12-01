@@ -22,7 +22,8 @@ hardware backends, and release packaging are unfinished. The initial
 The accepted [Foundation completion plan](../plans/foundation/README.md) and its
 five issue drafts cover the remaining production integration. Selected future
 timeouts/status/configuration behavior must not be mistaken for implemented code.
-Start with F01 after the original test-foundation branch is merged into `main`.
+F01 is implemented in the working tree for issue #25; F02–F05 remain pending.
+See the [library contracts and compatibility notes](../design/ipc.md#issue-25-library-contracts).
 
 ## Development environment
 
