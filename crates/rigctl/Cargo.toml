@@ -8,8 +8,8 @@ repository.workspace = true
 [dependencies]
 rigctl-ipc = { path = "../rigctl-ipc" }
 serde_json.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["time"] }
 
 [dev-dependencies]
 tempfile = "3"
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["time", "test-util"] }

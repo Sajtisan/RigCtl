@@ -70,7 +70,8 @@ Later entries identify their own scope.
 | [D013](#d013-nonfatal-journal-integration-with-stderr-diagnostics) | Nonfatal journal integration with stderr diagnostics | Accepted |
 | [D014](#d014-minimal-development-user-service) | Minimal development user service | Accepted |
 | [D015](#d015-test-owned-peers-and-focused-support-modules) | Test-owned peers and focused support modules | Accepted |
-| [D016](#d016-foundation-completion-boundary-and-integration-contracts) | Foundation completion boundary and integration contracts | Accepted plan; implementation pending |
+| [D016](#d016-foundation-completion-boundary-and-integration-contracts) | Foundation completion boundary and integration contracts | Accepted plan; F01 libraries implemented under D017, integration pending |
+| [D017](#d017-foundation-ipc-library-safeguards) | Foundation IPC library safeguards | Accepted; implemented in working tree |
 
 ## D001 Library-owned lifecycle
 
@@ -610,10 +611,52 @@ services or implementation changes are created by this planning work.
 [issue draft sequence](../plans/foundation/README.md#implementation-order),
 [completion checklist](../plans/foundation/README.md#verification-and-completion-gate).
 
+## D017 Foundation IPC library safeguards
+
+**Recorded:** 2026-11-30 · **Status:** Accepted; implemented in working tree · **Scope:** Issue #25 / F01
+
+**Decision:** Implement the F01 subset of D016 without changing its selected limits,
+status fields or error vocabulary. Shared status structs and extensible state enums
+remain data only. A data-only duplicate-preserving envelope representation supports
+both boundary validators. Daemon request validation returns complete Request,
+correlated v1 Reply or Close; socket/application owners apply these outcomes.
+Legacy low-level request decoding remains available. Empty status params are checked
+after the version decision; uninstalled-method dispatch belongs to F02.
+
+The client owns four admitted IDs until replies are consumed, a bounded response
+map, and a 16-event/1 MiB received-byte FIFO. Decode original response bytes after
+root inspection to retain duplicate-field rejection inside public errors. Validate
+status types while returning the original additive result object. An I/O future
+owns both socket halves until success; cancellation/error drops them and prevents
+reuse. Pre-write admission/serialization/size rejection never takes the stream.
+Two-second connection and five-second complete transaction bounds never retry.
+Manual pipelining remains caller-deadlined. Private resource-cap/timing seams and dev-only Tokio
+test time support short, controlled tests.
+
+**Compatibility:** Wire envelopes/public Serde constructors and existing method
+signatures are preserved. Add `validate_request`, `read_validated_request`, typed
+status structures and `transact_default`. `IpcClientError` gains explicit variants,
+requiring external exhaustive matches to be updated. Unregistered/consumed local
+receive IDs return `conflict` before I/O; this is an API clarification supporting
+production admission, not permission to accept unsolicited peer replies. Old tests
+now register requests. No dependency packages/lockfile changes; enable existing
+Tokio `time` in the client and `test-util` only for tests.
+
+**Consequences:** These libraries do not establish a running status API. Production
+accept/task ownership, daemon admission/deadlines and dispatch remain #26; commands
+remain #27; startup configuration remains #28. No settled D016 choice is reopened.
+Normal verification uses isolated files/socket peers and never user data, journal,
+services or hardware.
+
+**References:** [Exact library policies](../design/ipc.md#issue-25-library-contracts),
+[test inventory](../tests/ipc.md#issue-25-foundation-safeguards),
+[F01 implementation](../plans/foundation/f01-protocol-and-client.md).
+
 ## Open questions and deferred work
 
 Foundation dispatch, status fields and resource/error policy are selected in
-D016/F01–F02; implementation is pending. Event subscriptions stay with the first
+D016/F01–F02. F01 library safeguards/types are implemented under D017; production
+daemon and CLI integration remain pending. Event subscriptions stay with the first
 real producer rather than being implied by a status handler.
 
 These are not accepted decisions:

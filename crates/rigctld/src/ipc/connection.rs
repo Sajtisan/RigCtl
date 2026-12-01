@@ -28,6 +28,18 @@ impl IpcConnection {
         read_request(&mut self.reader).await
     }
 
+    /// Production-boundary decoding. A Close outcome requires the owner to drop
+    /// this connection; Reply can be written before reading the next request.
+    /// The legacy read_request helper retains its original low-level behavior.
+    pub async fn read_validated_request(
+        &mut self,
+    ) -> Result<Option<super::RequestValidation>, RequestReadError> {
+        let Some(frame) = super::framing::read_frame(&mut self.reader).await? else {
+            return Ok(None);
+        };
+        Ok(Some(super::validate_request(&frame)))
+    }
+
     pub async fn send_response(&mut self, response: &Response) -> Result<(), ResponseWriteError> {
         write_response(&mut self.writer, response).await
     }

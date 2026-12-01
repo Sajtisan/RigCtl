@@ -4,6 +4,7 @@ use std::{
     error::Error,
     fmt, io,
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 use rigctl_ipc::{Event, Request, RequestId, Response, RigCtlError, error_codes};
@@ -16,7 +17,24 @@ use tokio::{
     },
 };
 
+mod validation;
+use validation::{PeerMessage, decode_peer_frame, ensure_supported_version};
+
 const MAX_MESSAGE_SIZE: usize = 1024 * 1024;
+// Private resource policy; tests can inject smaller caps without public tuning flags.
+#[derive(Clone, Copy)]
+struct ClientLimits {
+    outstanding_requests: usize,
+    event_count: usize,
+    event_bytes: usize,
+}
+const CLIENT_LIMITS: ClientLimits = ClientLimits {
+    outstanding_requests: 4,
+    event_count: 16,
+    event_bytes: 1024 * 1024,
+};
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
+const TRANSACTION_TIMEOUT: Duration = Duration::from_secs(5);
 const SOCKET_FILE_NAME: &str = "rigctld.sock";
 
 #[derive(Debug)]
@@ -26,6 +44,12 @@ pub enum IpcClientError {
     DaemonUnavailable(io::Error),
     MessageTooLarge,
     UnexpectedEof,
+    Conflict,
+    InvalidMessage,
+    ProtocolMismatch,
+    EventOverflow,
+    Unusable,
+    Timeout,
     UnexpectedMessageType(String),
 }
 
@@ -44,6 +68,12 @@ impl fmt::Display for IpcClientError {
             Self::MessageTooLarge => {
                 write!(f, "IPC message exceeds the 1 MiB limit")
             }
+            Self::Conflict => f.write_str("IPC request is not admissible"),
+            Self::InvalidMessage => f.write_str("Invalid IPC message"),
+            Self::ProtocolMismatch => f.write_str("Unsupported IPC protocol version"),
+            Self::EventOverflow => f.write_str("IPC event buffer limit exceeded"),
+            Self::Unusable => f.write_str("IPC connection is unusable"),
+            Self::Timeout => f.write_str("Daemon communication timed out"),
             Self::UnexpectedEof => {
                 write!(f, "daemon disconnected unexpectedly")
             }
@@ -77,6 +107,14 @@ impl From<&IpcClientError> for RigCtlError {
                 (DAEMON_UNAVAILABLE, "RigCtl daemon is unavailable")
             }
             IpcClientError::Io(error) => return public_io_error(error),
+            IpcClientError::Conflict => (CONFLICT, "IPC request is not admissible"),
+            IpcClientError::InvalidMessage => (INVALID_REQUEST, "Invalid IPC message"),
+            IpcClientError::ProtocolMismatch => {
+                (PROTOCOL_MISMATCH, "Unsupported IPC protocol version")
+            }
+            IpcClientError::EventOverflow => (TRANSPORT_ERROR, "IPC event buffer limit exceeded"),
+            IpcClientError::Unusable => (DAEMON_UNAVAILABLE, "IPC connection is unusable"),
+            IpcClientError::Timeout => (TIMEOUT, "Daemon communication timed out"),
             IpcClientError::Json(_) | IpcClientError::UnexpectedMessageType(_) => {
                 (INVALID_REQUEST, "Invalid IPC message")
             }
@@ -106,58 +144,91 @@ fn public_io_error(error: &io::Error) -> RigCtlError {
     RigCtlError::new(code, message)
 }
 
-pub struct IpcClient {
+struct Transport {
     reader: BufReader<OwnedReadHalf>,
     writer: OwnedWriteHalf,
+}
+
+pub struct IpcClient {
+    // Each I/O future takes ownership. Cancellation drops both halves and leaves None.
+    transport: Option<Transport>,
+    limits: ClientLimits,
+    outstanding: HashMap<RequestId, bool>, // true for system.status result validation
     pending_responses: HashMap<RequestId, Response>,
-    pending_events: VecDeque<Event>,
+    pending_events: VecDeque<(Event, usize)>,
+    event_bytes: usize,
 }
 
 impl IpcClient {
     pub async fn connect_default() -> Result<Self, IpcClientError> {
-        let socket_path = default_socket_path()?;
-
-        Self::connect(socket_path).await
+        Self::connect(default_socket_path()?).await
     }
 
     pub async fn connect(socket_path: impl AsRef<Path>) -> Result<Self, IpcClientError> {
-        let stream = match UnixStream::connect(socket_path).await {
-            Ok(stream) => stream,
+        Self::connect_with_deadline(socket_path.as_ref(), CONNECT_TIMEOUT).await
+    }
 
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
-                ) =>
-            {
-                return Err(IpcClientError::DaemonUnavailable(error));
-            }
+    async fn connect_with_deadline(
+        path: &Path,
+        deadline: Duration,
+    ) -> Result<Self, IpcClientError> {
+        let stream = bounded_connect(UnixStream::connect(path), deadline).await?;
+        Ok(Self::from_stream(stream))
+    }
 
-            Err(error) => {
-                return Err(IpcClientError::Io(error));
-            }
-        };
-
-        let (read_half, write_half) = stream.into_split();
-
-        Ok(Self {
-            reader: BufReader::new(read_half),
-            writer: write_half,
+    fn from_stream(stream: UnixStream) -> Self {
+        let (reader, writer) = stream.into_split();
+        Self {
+            transport: Some(Transport {
+                reader: BufReader::new(reader),
+                writer,
+            }),
+            limits: CLIENT_LIMITS,
+            outstanding: HashMap::new(),
             pending_responses: HashMap::new(),
             pending_events: VecDeque::new(),
+            event_bytes: 0,
+        }
+    }
+
+    /// Owned CLI transaction: the total deadline includes endpoint resolution,
+    /// connection (also bounded to two seconds), send and receive. Never retries.
+    pub async fn transact_default(request: &Request) -> Result<Response, IpcClientError> {
+        Self::transact_with_connection(Self::connect_default(), request, TRANSACTION_TIMEOUT).await
+    }
+
+    async fn transact_with_connection(
+        connect: impl std::future::Future<Output = Result<Self, IpcClientError>>,
+        request: &Request,
+        deadline: Duration,
+    ) -> Result<Response, IpcClientError> {
+        tokio::time::timeout(deadline, async {
+            let mut client = connect.await?;
+            client.send_request(request).await?;
+            client.receive_response(request.id).await
         })
+        .await
+        .map_err(|_| IpcClientError::Timeout)?
     }
 
     pub async fn send_request(&mut self, request: &Request) -> Result<(), IpcClientError> {
-        let message = serde_json::to_vec(request)?;
-
+        self.ensure_usable()?;
+        if self.outstanding.len() >= self.limits.outstanding_requests
+            || self.outstanding.contains_key(&request.id)
+        {
+            return Err(IpcClientError::Conflict);
+        }
+        // Nothing before take() may change the stream or admission state.
+        let mut message = serde_json::to_vec(request)?;
         if message.len() > MAX_MESSAGE_SIZE {
             return Err(IpcClientError::MessageTooLarge);
         }
-
-        self.writer.write_all(&message).await?;
-        self.writer.write_all(b"\n").await?;
-
+        message.push(b'\n');
+        let mut transport = self.transport.take().ok_or(IpcClientError::Unusable)?;
+        transport.writer.write_all(&message).await?;
+        self.outstanding
+            .insert(request.id, request.method == "system.status");
+        self.transport = Some(transport);
         Ok(())
     }
 
@@ -165,62 +236,125 @@ impl IpcClient {
         &mut self,
         request_id: RequestId,
     ) -> Result<Response, IpcClientError> {
+        self.ensure_usable()?;
+        if !self.outstanding.contains_key(&request_id) {
+            return Err(IpcClientError::Conflict);
+        }
         if let Some(response) = self.pending_responses.remove(&request_id) {
+            self.outstanding.remove(&request_id);
             return Ok(response);
         }
+        let mut transport = self.transport.take().ok_or(IpcClientError::Unusable)?;
+        let result = self.read_response(&mut transport, request_id).await;
+        if result.is_ok() {
+            self.outstanding.remove(&request_id);
+            self.transport = Some(transport);
+        } else {
+            self.outstanding.clear();
+            self.pending_responses.clear();
+            self.pending_events.clear();
+            self.event_bytes = 0;
+        }
+        result
+    }
 
+    async fn read_response(
+        &mut self,
+        transport: &mut Transport,
+        request_id: RequestId,
+    ) -> Result<Response, IpcClientError> {
         loop {
-            let frame = read_frame(&mut self.reader)
+            let frame = read_frame(&mut transport.reader)
                 .await?
                 .ok_or(IpcClientError::UnexpectedEof)?;
-
-            let value: Value = serde_json::from_slice(&frame)?;
-
-            let message_type = value
-                .get("type")
-                .and_then(Value::as_str)
-                .ok_or_else(|| IpcClientError::UnexpectedMessageType("<missing>".to_string()))?;
-
-            match message_type {
-                "response" => {
-                    let response: Response = serde_json::from_value(value)?;
-
-                    let response_id = response_id(&response);
-
-                    if response_id == request_id {
+            match decode_peer_frame(&frame)? {
+                PeerMessage::Response(response) => {
+                    let id = match &response {
+                        Response::Success(value) => value.id,
+                        Response::Error(value) => value.id,
+                    };
+                    let Some(is_status) = self.outstanding.get(&id) else {
+                        return Err(IpcClientError::InvalidMessage);
+                    };
+                    if self.pending_responses.contains_key(&id) {
+                        return Err(IpcClientError::InvalidMessage);
+                    }
+                    if *is_status && let Response::Success(value) = &response {
+                        let status: rigctl_ipc::SystemStatus =
+                            serde_json::from_value(Value::Object(value.result.clone()))?;
+                        ensure_supported_version(status.daemon.protocol_version)?;
+                    }
+                    if id == request_id {
                         return Ok(response);
                     }
-
-                    self.pending_responses.insert(response_id, response);
+                    // Buffered replies still occupy their admitted slots until consumed.
+                    self.pending_responses.insert(id, response);
                 }
-
-                "event" => {
-                    let event: Event = serde_json::from_value(value)?;
-
-                    self.pending_events.push_back(event);
-                }
-
-                other => {
-                    return Err(IpcClientError::UnexpectedMessageType(other.to_string()));
+                PeerMessage::Event(event) => {
+                    if self.pending_events.len() >= self.limits.event_count
+                        || frame.len() > self.limits.event_bytes - self.event_bytes
+                    {
+                        return Err(IpcClientError::EventOverflow);
+                    }
+                    self.event_bytes += frame.len();
+                    self.pending_events.push_back((event, frame.len()));
                 }
             }
         }
     }
 
     pub async fn request(&mut self, request: &Request) -> Result<Response, IpcClientError> {
-        self.send_request(request).await?;
-        self.receive_response(request.id).await
+        self.request_with_deadline(request, TRANSACTION_TIMEOUT)
+            .await
+    }
+
+    async fn request_with_deadline(
+        &mut self,
+        request: &Request,
+        deadline: Duration,
+    ) -> Result<Response, IpcClientError> {
+        match tokio::time::timeout(deadline, async {
+            self.send_request(request).await?;
+            self.receive_response(request.id).await
+        })
+        .await
+        {
+            Ok(result) => result,
+            Err(_) => Err(IpcClientError::Timeout),
+        }
+    }
+
+    fn ensure_usable(&self) -> Result<(), IpcClientError> {
+        if self.transport.is_none() {
+            return Err(IpcClientError::Unusable);
+        }
+        Ok(())
     }
 
     pub fn pop_event(&mut self) -> Option<Event> {
-        self.pending_events.pop_front()
+        self.transport.as_ref()?;
+        let (event, bytes) = self.pending_events.pop_front()?;
+        self.event_bytes -= bytes;
+        Some(event)
     }
 }
 
-fn response_id(response: &Response) -> RequestId {
-    match response {
-        Response::Success(response) => response.id,
-        Response::Error(response) => response.id,
+async fn bounded_connect(
+    connect: impl std::future::Future<Output = io::Result<UnixStream>>,
+    deadline: Duration,
+) -> Result<UnixStream, IpcClientError> {
+    match tokio::time::timeout(deadline, connect).await {
+        Err(_) => Err(IpcClientError::Timeout),
+        Ok(Ok(stream)) => Ok(stream),
+        Ok(Err(error))
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+            ) =>
+        {
+            Err(IpcClientError::DaemonUnavailable(error))
+        }
+        Ok(Err(error)) => Err(IpcClientError::Io(error)),
     }
 }
 
@@ -344,13 +478,11 @@ mod error_boundary_tests {
     #[tokio::test]
     async fn daemon_error_survives_client_and_json_rendering() {
         let (stream, mut peer) = UnixStream::pair().unwrap();
-        let (reader, writer) = stream.into_split();
-        let mut client = IpcClient {
-            reader: BufReader::new(reader),
-            writer,
-            pending_responses: HashMap::new(),
-            pending_events: VecDeque::new(),
-        };
+        let mut client = IpcClient::from_stream(stream);
+        client
+            .send_request(&Request::new(42, "fixture.echo", Default::default()))
+            .await
+            .unwrap();
         let error = RigCtlError::with_details(
             error_codes::VERIFICATION_FAILED,
             "Read-back did not match",
@@ -382,3 +514,6 @@ mod error_boundary_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod reliability_tests;

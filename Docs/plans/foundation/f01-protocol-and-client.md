@@ -1,6 +1,6 @@
 # F01 — Finalize Foundation IPC contracts and bound client communication
 
-**Status:** Issue draft; not implemented · **Milestone:** v0.1 Foundation
+**Status:** Implemented in working tree for issue #25; integration pending F02/F03 · **Milestone:** v0.1 Foundation
 
 [Completion plan](./README.md) · [Next: serving daemon](./f02-serving-daemon.md)
 
@@ -38,26 +38,26 @@ Build on original #2, #3, #5 and #11. Implement the selected
 
 ## Acceptance criteria
 
-- [ ] Every validation branch has literal-wire fixtures, including duplicate keys,
+- [x] Every validation branch has literal-wire fixtures, including duplicate keys,
   malformed/missing fields, invalid root types, unknown fields, integer boundaries,
   unsupported versions and reliable/unreliable IDs.
-- [ ] Recoverable validation yields the existing v1 error envelope and same ID;
+- [x] Recoverable validation yields the existing v1 error envelope and same ID;
   unrecoverable frames expose a close decision and never dispatch.
-- [ ] Status success/error fixtures round-trip independently of daemon internals.
-- [ ] Four outstanding sends succeed; a fifth or local duplicate is rejected before
+- [x] Status success/error fixtures round-trip independently of daemon internals.
+- [x] Four outstanding sends succeed; a fifth or local duplicate is rejected before
   writing bytes; consumed IDs can be reused after completion.
-- [ ] Valid out-of-order success/error replies and events still correlate correctly.
-- [ ] Unsolicited/duplicate/version-invalid replies are rejected and close/invalidate
+- [x] Valid out-of-order success/error replies and events still correlate correctly.
+- [x] Unsolicited/duplicate/version-invalid replies are rejected and close/invalidate
   the stream; optional details and unknown public error codes remain compatible.
-- [ ] Event count and aggregate byte caps are tested at the boundary, not just by
+- [x] Event count and aggregate byte caps are tested at the boundary, not just by
   constructing a synthetic error variant; there is no silent eviction.
-- [ ] Connect/transaction timeouts and cancellation are tested with controlled
+- [x] Connect/transaction timeouts and cancellation are tested with controlled
   stalled peers and injected durations, without long sleeps.
-- [ ] Oversized pre-write requests leave the stream usable; partial-write/receive
+- [x] Oversized pre-write requests leave the stream usable; partial-write/receive
   interruption does not. No timeout produces an automatic retry.
-- [ ] Existing tests remain meaningful; safe public mappings/logging avoid source
+- [x] Existing tests remain meaningful; safe public mappings/logging avoid source
   frames, arbitrary keys and paths.
-- [ ] Documentation marks these exact additions as implemented only when they are.
+- [x] Documentation marks these exact additions as implemented only when they are.
 
 ## Out of scope
 
@@ -74,3 +74,11 @@ including optimization, three review passes and an uncommitted reviewer handoff.
 
 **Done means:** F02 and F03 can reuse exact production protocol and client rules
 without reopening timeout, queue, status-shape or malformed-envelope decisions.
+
+## Implementation evidence
+
+See the [IPC implementation notes](../../design/ipc.md#issue-25-library-contracts)
+and [test inventory](../../tests/ipc.md#issue-25-foundation-safeguards).
+The daemon still binds without serving; the CLI remains a placeholder. This
+package supplies reusable validation, types and client policies only. F02 owns
+unknown-method dispatch, server admission/deadlines and enforcing close outcomes.

@@ -912,7 +912,9 @@ The Ajazz protocol is the clearest candidate for later extraction into a reusabl
 ### Phase 1 — Foundation
 
 **Current status (2026-11-30):** original #1–#11 deliver the component baseline,
-including 114 ordinary tests and one ignored journal probe. Foundation remains
+including 114 ordinary tests and one ignored journal probe at that baseline.
+Issue #25 adds status contract types, request validation and bounded client
+communication; daemon/CLI integration is still pending. Foundation remains
 incomplete until those pieces operate together. The accepted
 [Foundation completion plan](../plans/foundation/README.md) specifies five ordered
 packages: protocol/client safeguards, serving daemon/status, real CLI, startup

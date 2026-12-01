@@ -36,6 +36,16 @@ impl Peer {
         }
     }
 
+    /// Register through the production send path and verify the observed request.
+    pub async fn register_request(&mut self, id: u64, method: &str) {
+        let request = Request::new(id, method, Default::default());
+        self.client
+            .send_request(&request)
+            .await
+            .expect("register fixture request");
+        assert_eq!(self.read_request().await, request);
+    }
+
     pub async fn read_request(&mut self) -> Request {
         let mut line = String::new();
         assert!(
@@ -62,6 +72,36 @@ impl Peer {
         let mut wire = frames.join("\n");
         wire.push('\n');
         self.write(wire.as_bytes()).await;
+    }
+
+    pub async fn expect_disconnect(&mut self) {
+        use tokio::io::AsyncReadExt;
+        let mut byte = [0];
+        let result = self.stream.read(&mut byte).await;
+        assert!(
+            matches!(result, Ok(0)) || result.is_err(),
+            "peer remained connected"
+        );
+    }
+
+    pub async fn exchange(
+        &mut self,
+        wire: &[u8],
+        id: u64,
+    ) -> (
+        Result<rigctl_ipc::Response, rigctl::client::IpcClientError>,
+        (),
+    ) {
+        tokio::join!(self.client.receive_response(id), async {
+            let result = self.stream.get_mut().write_all(wire).await;
+            // Overflow may close the reader before the final fixture bytes are written.
+            if let Err(error) = result {
+                assert!(matches!(
+                    error.kind(),
+                    std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::ConnectionReset
+                ));
+            }
+        })
     }
 
     pub async fn close(&mut self) {

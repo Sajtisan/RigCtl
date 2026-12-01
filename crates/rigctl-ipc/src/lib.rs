@@ -7,3 +7,9 @@ pub use message::{
     ErrorResponse, Event, JsonObject, PROTOCOL_VERSION, Request, RequestId, Response,
     SuccessResponse,
 };
+
+mod status;
+pub use status::*;
+
+#[doc(hidden)]
+pub mod wire;
