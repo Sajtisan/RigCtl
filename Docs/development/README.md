@@ -27,7 +27,7 @@ See the [library contracts and compatibility notes](../design/ipc.md#issue-25-li
 
 ## Development environment
 
-- Use Linux; the initial target is Omarchy / Arch Linux.
+- Use Linux; the initial target is NixOS.
 - Install Rust and Cargo with support for Rust edition 2024 and Cargo resolver 3.
   The repository currently sets neither an explicit minimum Rust version nor a
   pinned toolchain file. Record a compatibility decision before introducing either.

@@ -1,6 +1,6 @@
 # Finish v0.1 — Foundation
 
-**Recorded:** 2026-11-30 · **Status:** F01 implemented in working tree; F02–F05 pending
+**Recorded:** 2026-11-30 · **Status:** F01–F02 implemented in working tree; F03–F05 pending
 
 [Documentation index](../../README.md) · [Decision D016](../../development/decisions.md#d016-foundation-completion-boundary-and-integration-contracts)
 
@@ -12,7 +12,8 @@ daemon cleanly—even after malformed or stalled clients. No physical hardware i
 required. A working development user service and reproducible automated evidence
 support this flow. Closing the original eleven issues alone does not establish it.
 
-F01 supplies library safeguards and types; the remaining integration is planned.
+F01 supplies library safeguards and types; F02 supplies bounded serving and status.
+CLI, startup configuration, and completion integration remain planned.
 The clean planning baseline is commit `400af9e`, the issue #11 implementation;
 its recorded suite contains 114 passing ordinary tests and one ignored journal
 probe. PR #23 carries that work. Check current `main` before implementation.
@@ -23,7 +24,7 @@ probe. PR #23 carries that work. Check current `main` before implementation.
 | --- | --- | --- |
 | Workspace and errors | Three crates; v1 envelopes; stable error vocabulary/output helpers | Production dispatch using the new typed status and request validator |
 | Transport | Socket listener/client, framing, correlation, interleaved-event tests | Owned accept loop, dispatch, server limits and CLI wiring; client limits/deadlines now implemented |
-| Daemon | Logging, signals, listener ownership and cleanup | Serve clients; own loaded configuration and status |
+| Daemon | Logging, signals, bounded client serving, read-only status and owned cleanup | Own loaded configuration and report its startup snapshot |
 | CLI | Placeholder, JSON/error renderer and exit policy | clap command parsing and actual daemon calls |
 | Configuration | XDG paths, strict global/mouse parsing, safe explicit replacement | Read-only startup policy, reference diagnostics and in-memory snapshot |
 | Linux integration | Minimal development user unit and isolated service evidence | Install both binaries; demonstrate real command flow under the unit |
@@ -75,7 +76,7 @@ Each package is one focused PR; split a package further only if review size warr
 | Event subscriptions/producers | First real subsystem event producer | Event envelopes/correlation remain supported and tested; no fake events or empty subscription service |
 | Profile CRUD/apply commands and global mutation/reload API | Owning configuration/subsystem feature | Safe replacement is library infrastructure; runtime configuration changes use restart for now |
 | Automatic stale-socket removal/crash recovery | Dedicated ownership/recovery design | Preserve occupied paths; documented manual investigation remains the safe behavior |
-| Production restart/backoff, hardening, backend ordering, Arch package/udev | Release integration after real backends exist | Do not freeze policy without backend evidence |
+| Production restart/backoff, hardening, backend ordering, Nix package/udev | Release integration after real backends exist | Do not freeze policy without backend evidence |
 | Real logout/login, linger and multiple-session verification | Explicit user-controlled session test before release claims | Never interrupt the user's session to satisfy automated tests |
 | Quickshell, fan control, generic plugin/backend framework | Existing later milestones | No Foundation dependency |
 
@@ -87,8 +88,8 @@ persist configured defaults as if they were verified hardware state.
 
 The [planned production IPC contract](../../design/ipc.md#planned-foundation-ipc-contracts)
 is the single detailed source for limits, deadlines, request recovery, duplicate
-IDs, client queue policies and shutdown handling. F01 client limits/deadlines and validation libraries are implemented; F02 server
-limits/deadlines and production dispatch remain planned. They preserve v1 envelopes and the 1 MiB message
+IDs, client queue policies and shutdown handling. F01 client safeguards and F02 server
+limits/deadlines and production status dispatch are implemented. They preserve v1 envelopes and the 1 MiB message
 limit; changing them requires a documented decision.
 
 ## system.status v1

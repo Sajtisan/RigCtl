@@ -197,7 +197,8 @@ mod tests {
             output.contains("operation=\"bind\" subsystem=\"ipc\" backend=\"unix_socket\""),
             "{output}"
         );
-        assert!(output.contains("request dispatch not implemented"));
+        assert!(output.contains("serving requests"));
+        assert!(!output.contains("request dispatch not implemented"));
         assert!(output.contains("operation=\"shutdown\" subsystem=\"daemon\""));
         assert!(output.contains("Daemon stopped"));
         assert!(!output.contains(&temp.path().display().to_string()));
@@ -296,7 +297,7 @@ mod tests {
                 assert_eq!(error.to_string(), "primary SECRET");
             })
         });
-        assert!(output.contains("operation=\"wait_for_shutdown\""));
+        assert!(output.contains("operation=\"serve_or_shutdown\""));
         assert!(output.contains("operation=\"cleanup\""));
         assert!(!output.contains("SECRET"));
         assert!(!output.contains("Daemon stopped"));

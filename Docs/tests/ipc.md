@@ -2,8 +2,8 @@
 
 [Back to the test guide](./README.md)
 
-These suites cover shared protocol types, the public client, and daemon transport components.
-They do not launch the production daemon or operate physical devices.
+These suites cover shared protocol types, the public client, daemon transport
+components, and F02 production serving. No physical devices are used.
 
 ## Protocol contracts
 
@@ -31,6 +31,31 @@ original; explicit JSON comparisons also catch accidental wire-format changes.
 versions by a running server. Present optional details and the full error-code
 vocabulary are covered by the separate [error suite](./errors.md). The issue #25 suites below independently exercise integer boundaries and
 malformed/duplicate/version-invalid envelopes; no running dispatcher is implied.
+
+## Bounded production serving (F02)
+
+**Sources:** [serving_tests.rs](../../crates/rigctld/src/ipc/serving_tests.rs),
+[daemon_process.rs](../../crates/rigctld/tests/daemon_process.rs).
+
+```bash
+cargo test -p rigctld --lib ipc::serving::tests
+cargo test -p rigctld --test daemon_process
+```
+
+Controlled handlers and bounded duplex streams exercise admission through full
+writes, pipelining/out-of-order replies, duplicate IDs and reuse, stalled output,
+handler failures, cancellation/joining and one-second forced draining. Paused
+Tokio time makes the 10/300/5/5-second frame/idle/handler/write deadlines
+deterministic. Injected accepts test interrupted retry, fatal error propagation,
+client cancellation before cleanup, and preservation of replacement objects.
+
+Actual executable tests query status, recover invalid-param/unknown-method/version
+errors, isolate malformed/oversized/unrecoverable-ID clients, accept exactly 1 MiB,
+exercise concurrent persistent/pipelined clients and the production 16-connection
+limit, and signal idle/partial clients with SIGINT/SIGTERM before same-path restart.
+They assert no configuration/state roots are created and no private input/path
+is logged. Blocked handlers/writers and fatal listener failures use the controlled
+library seam, not a fake production method or unsafe process fault injection.
 
 ## JSONL framing
 

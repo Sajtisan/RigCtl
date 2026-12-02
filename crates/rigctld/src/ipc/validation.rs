@@ -12,8 +12,8 @@ pub enum RequestValidation {
 }
 
 /// Validate one bounded payload. No identity is recovered from broken JSON.
-/// Method installation belongs to the future dispatcher. Only the selected
-/// system.status parameter contract is checked here; no handler is installed.
+/// Method installation belongs to the serving dispatcher. Only the selected
+/// system.status parameter contract is checked here.
 pub fn validate_request(frame: &[u8]) -> RequestValidation {
     if frame.len() > MAX_MESSAGE_SIZE {
         return RequestValidation::Close;

@@ -93,9 +93,9 @@ body:
     id: environment
     attributes:
       label: Linux environment
-      description: Include relevant Omarchy / Arch Linux, kernel, session, and package-version information.
+      description: Include relevant NixOS release, kernel, session, and package-version information.
       placeholder: |
-        OS: Omarchy / Arch Linux
+        OS: NixOS
         Kernel:
         Session:
         Relevant package versions:

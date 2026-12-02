@@ -11,6 +11,7 @@ use crate::ipc::IpcServer;
 
 pub struct Application {
     ipc_server: IpcServer,
+    started: tokio::time::Instant,
 }
 
 impl Application {
@@ -26,35 +27,39 @@ impl Application {
     }
 
     fn start_with(bind: impl FnOnce() -> io::Result<IpcServer>) -> io::Result<Self> {
+        let started = tokio::time::Instant::now();
         initialize_stages();
         let ipc_server = bind().map_err(startup_error)?;
         tracing::info!(
             operation = "bind",
             subsystem = "ipc",
             backend = "unix_socket",
-            "IPC listener bound; request dispatch not implemented"
+            "IPC listener bound; serving requests"
         );
-        Ok(Self { ipc_server })
+        Ok(Self {
+            ipc_server,
+            started,
+        })
     }
 
     pub fn socket_path(&self) -> &Path {
         self.ipc_server.socket_path()
     }
 
-    /// Retain the listener until shutdown. Request acceptance and dispatch are
-    /// separate work; a bound socket does not promise command readiness yet.
+    /// Serve bounded client work until shutdown or a fatal listener failure.
     pub async fn run_until<F>(self, shutdown: F) -> io::Result<()>
     where
         F: Future<Output = io::Result<()>>,
     {
-        let shutdown_result = shutdown.await;
+        let shutdown_result =
+            crate::ipc::serving::serve(&self.ipc_server, self.started, shutdown).await;
         tracing::info!(
             operation = "shutdown",
             subsystem = "daemon",
             "Daemon shutting down"
         );
         if let Err(error) = &shutdown_result {
-            log_failure("wait_for_shutdown", "daemon", error);
+            log_failure("serve_or_shutdown", "daemon", error);
         }
         let cleanup_result = self.ipc_server.shutdown();
         if let Err(error) = &cleanup_result {

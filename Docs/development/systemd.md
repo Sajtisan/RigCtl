@@ -32,7 +32,7 @@ shutdown timeout, `RUST_LOG`, hardening, or package-time enablement policy. Inst
 manager defaults apply for now, including no automatic restart by default; a failed
 daemon may remain failed until investigated and started again. These are initial
 development defaults, not finalized release decisions. There are no privileged
-helpers, udev rules, Arch packaging, or hardware integrations.
+helpers, udev rules, Nix packaging, or hardware integrations.
 
 ## Logging policy
 

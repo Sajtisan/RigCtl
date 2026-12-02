@@ -14,7 +14,8 @@ contract changes should update this reference, its shared types and tests, and t
 The original reference records the baseline wire contract. The later
 [planned Foundation section](#foundation-implementation-plan) selects missing
 status/resource semantics under D016. Issue #25 implements the library subset
-described below; production daemon/CLI integration remains planned.
+described below; issue #26 implements bounded production daemon serving and status.
+CLI integration remains planned.
 
 ## Implementation status
 
@@ -26,20 +27,20 @@ lifecycle implementation. It does not imply a released or merged feature.
 | Shared message types | v1 envelopes, shared errors, and typed `SystemStatus` result structures with extensible state strings are implemented in `rigctl-ipc` |
 | Daemon transport components | Binding, accepting streams, JSONL framing, legacy decoding, duplicate-aware validation with Reply/Close outcomes, and response writing are library operations |
 | Client transport library | Four admitted IDs, bounded replies/events, strict peer validation, 2-second connect and 5-second total transactions, cancellation/partial-I/O invalidation; controlled peer tests |
-| Production daemon | Binds and owns the listener, then waits for shutdown; it does not call the accept/read/dispatch operations |
-| Methods and subscriptions | No production methods, subscription handler, or event producer is implemented |
+| Production daemon | Owns bounded acceptance, persistent readers, at most four request tasks/queued responses per client, serialized writers, deadlines, and cancellation/joining before owned cleanup |
+| Methods and subscriptions | Only read-only `system.status` is installed; no subscription handler or event producer |
 | User-facing CLI | Placeholder with `--json` and usage-error rendering; reusable output/exit policy exists, but commands do not drive the client library yet |
 
-All method names and event exchanges below describe the intended protocol. They
-are not working commands against the current daemon. Pretty-printed JSON is shown
+Except for `system.status`, method names and event exchanges below describe the intended
+protocol, not working commands against the current daemon. Pretty-printed JSON is shown
 for readability; an actual message must be encoded on one line and terminated
 with a newline.
 
 Current Rust types require JSON objects for `params`, `result`, `data`, and present
 error `details`. Public Serde constructors retain their original permissiveness. The new daemon
 validator and client receive boundary enforce strict outer envelopes, duplicate
-keys and supported versions. Method installation remains the future dispatcher’s
-responsibility; status params must be empty. Payload objects retain v1 semantics.
+keys and supported versions. The production dispatcher installs only `system.status`;
+status params must be empty. Payload objects retain v1 semantics.
 
 RigCtl will use Inter-Process Communication (IPC) over a Unix domain stream socket between `rigctld`, the `rigctl` CLI, and the future Quickshell UI.
 
@@ -276,9 +277,8 @@ The CLI normally opens a short-lived connection, sends one request, receives its
 
 ## Protocol failures
 
-This is the required behavior for future production request handling. The current
-lifecycle skeleton does not accept requests or generate these replies; its legacy codec
-exposes decoding errors and the new validator exposes explicit Reply/Close decisions.
+Production request handling applies the validator's explicit Reply/Close decisions.
+The legacy codec remains available as a lower-level decoding helper.
 
 If a request uses an unsupported protocol version but can still be parsed well enough to recover its ID, the daemon returns `protocol_mismatch` in a normal v1 response envelope and reports its supported version in `details`.
 
@@ -395,8 +395,8 @@ diagnostics. `rigctld::run()` now returns `Result<(), RigCtlError>`; the lower-l
 flattening them into strings; its legacy `Frame(String)` variant remains available
 for callers. No wire shape changes. Decode failure conversion does not authorize
 an error response without a recoverable request ID; the production owner must enforce the new validator’s Reply/Close outcome.
-`protocol_mismatch` is now produced by request/client version validation. Dispatch
-and production connection policy remain F02 work.
+`protocol_mismatch` is produced by request/client version validation. F02 applies
+these outcomes in bounded production serving.
 
 IPC responses and CLI output are different contracts. `rigctl::output::Output`
 prints successful objects directly in JSON mode and errors as `{"error":...}`,
@@ -408,21 +408,22 @@ including future unknown codes, map to `1`. Success maps to `0`.
 
 The executable currently uses this path only for its placeholder result and usage
 errors with optional `--json`; real commands and client dispatch do not exist yet.
-Hardware-specific mappings and server timeout/recovery integration remain planned;
-client deadlines without retries and daemon lifecycle logging are implemented. Future backends must construct safe public context at their owning
+Hardware-specific mappings remain planned; server handler timeouts and connection
+recovery, client deadlines without retries, and daemon lifecycle logging are implemented.
+Future backends must construct safe public context at their owning
 boundary and keep raw errors local. Partial application remains failure; optional
 rollback context must not imply transactional behavior.
 
 ## Tests and open work
 
 See [protocol and transport tests](../tests/ipc.md) for exact implemented coverage.
-In particular, fixture names do not prove a production method exists, and the
-transport suite does not test a running request dispatcher.
+In particular, hardware-method fixture names do not prove a production method exists.
+F02 adds running-daemon status and failure-isolation tests.
 
-Work remaining includes production dispatch, applying validation outcomes in the
-accept loop, server limits/deadlines, CLI integration, further operation schemas,
-and executable-to-executable tests. Client safeguards and status data types below
-are implemented; event producers/subscriptions remain outside the milestone gate.
+Work remaining includes CLI integration, further operation schemas,
+and executable-to-executable CLI tests. Client safeguards, bounded daemon serving
+and status below are implemented; event producers/subscriptions remain outside
+the milestone gate.
 
 ## Foundation implementation plan
 
@@ -437,7 +438,8 @@ remain future protocol vocabulary, not Foundation handlers.
 
 ## Planned Foundation IPC contracts
 
-These are initial production defaults, not benchmarked performance claims. Keep
+F01 client and F02 server behavior below is implemented. These are initial
+production defaults, not benchmarked performance claims. Keep
 limits in one owning module with injectable test values; they are not new TOML
 fields or public tuning flags in v1. Existing 1 MiB framing excludes the newline.
 
@@ -533,7 +535,8 @@ validation remain daemon-owned. No D-Bus, HID, Bluetooth, or PipeWire calls occu
 
 This is the successful **result object**, wrapped by the existing IPC success
 envelope and eventually printed directly by `rigctl status --json`. Its shared
-data types exist; no production handler or CLI command produces this response yet. Version comes from daemon package metadata;
+data types and the production handler exist; the CLI command remains F03 work.
+Version comes from daemon package metadata;
 uptime is monotonic milliseconds since application startup begins (including
 configuration load), represented as a nonnegative `u64` with saturating conversion.
 No wall-clock assumptions, uptime writes, fake battery/device fields, device scans,
@@ -572,7 +575,7 @@ configuration in human output; display the state and controlled error message.
 
 Implemented in the working tree on 2026-11-30. D016 limits and wire choices are
 unchanged. The historical `Planned` headings above retain their link anchors;
-server defaults in that table remain F02 work, including 16 connections, server
+server defaults in that table are now implemented by F02, including 16 connections,
 four-request admission, frame/idle/handler/write deadlines and shutdown draining.
 
 - `rigctl_ipc::SystemStatus` and its nested structs model every selected field.
