@@ -1,6 +1,6 @@
 # Finish v0.1 — Foundation
 
-**Recorded:** 2026-11-30 · **Status:** F01–F02 implemented in working tree; F03–F05 pending
+**Recorded:** 2026-11-30 · **Status:** F01–F03 implemented and verified in working tree; F04–F05 pending
 
 [Documentation index](../../README.md) · [Decision D016](../../development/decisions.md#d016-foundation-completion-boundary-and-integration-contracts)
 
@@ -16,7 +16,8 @@ F01 supplies library safeguards and types; F02 supplies bounded serving and stat
 Cancellation teardown while the runtime remains alive and driven is implemented
 and covered by lifecycle and controlled resource-ordering tests. Runtime
 destruction or crashes cannot guarantee asynchronous teardown.
-CLI, startup configuration, and completion integration remain planned.
+F03 adds verified CLI integration in the working tree. Startup
+configuration and completion integration remain planned.
 The clean planning baseline is commit `400af9e`, the issue #11 implementation;
 its recorded suite contains 114 passing ordinary tests and one ignored journal
 probe. PR #23 carries that work. Check current `main` before implementation.
@@ -26,12 +27,12 @@ probe. PR #23 carries that work. Check current `main` before implementation.
 | Area | Implemented evidence | Work still required |
 | --- | --- | --- |
 | Workspace and errors | Three crates; v1 envelopes; stable error vocabulary/output helpers; typed status dispatch | Further methods remain deferred |
-| Transport | Bounded owned accept loop, dispatch, client/server limits and deadlines | CLI wiring |
+| Transport | Bounded owned accept loop, dispatch, client/server limits and deadlines | None; F03 verified the bounded standard-XDG client path |
 | Daemon | Logging, signals, bounded client serving, read-only status and owned cleanup | Own loaded configuration and report its startup snapshot |
-| CLI | Placeholder, JSON/error renderer and exit policy | clap command parsing and actual daemon calls |
+| CLI | Status, local version/help, global flags and JSON/error renderer, with process and real-pair tests | None for F03; hardware commands remain outside Foundation |
 | Configuration | XDG paths, strict global/mouse parsing, safe explicit replacement | Read-only startup policy, reference diagnostics and in-memory snapshot |
 | Linux integration | Minimal development user unit and isolated service evidence | Install both binaries; demonstrate real command flow under the unit |
-| Testing | Unit/integration/process helpers and 114 ordinary tests | Executable-to-executable tests of the integrated application |
+| Testing | Unit/integration/process helpers; planning baseline 114 ordinary tests, F03 brings the workspace to 184 plus one ignored probe | F04 startup and F05 integrated verification pending |
 
 See the [source audit](./source-audit.md) for every preexisting document reviewed,
 contradictions found, and the decisions this plan preserves.

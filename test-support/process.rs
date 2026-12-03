@@ -30,7 +30,11 @@ impl TestChild {
     }
 
     pub fn wait_output(&mut self, contract: &str) -> Output {
-        let deadline = Instant::now() + Duration::from_secs(5);
+        self.wait_output_for(contract, Duration::from_secs(5))
+    }
+
+    pub fn wait_output_for(&mut self, contract: &str, timeout: Duration) -> Output {
+        let deadline = Instant::now() + timeout;
         loop {
             if let Some(status) = self.child.try_wait().expect("poll test child") {
                 return Output {
@@ -43,7 +47,7 @@ impl TestChild {
                 let kill_result = self.child.kill();
                 let status = self.child.wait().expect("reap timed-out test child");
                 panic!(
-                    "{contract}: child exceeded five-second deadline; kill={kill_result:?}, status={status}, stdout={}, stderr={}",
+                    "{contract}: child exceeded {timeout:?} deadline; kill={kill_result:?}, status={status}, stdout={}, stderr={}",
                     String::from_utf8_lossy(&Self::read(&mut self.stdout)),
                     String::from_utf8_lossy(&Self::read(&mut self.stderr))
                 );

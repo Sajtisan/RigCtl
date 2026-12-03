@@ -102,12 +102,16 @@ Responsibilities:
 - display results and errors;
 - provide a scriptable interface.
 
-Example commands:
+Implemented commands:
 
 ```bash
 rigctl status
 rigctl version
+```
 
+Planned example commands for the hardware subsystems:
+
+```bash
 rigctl mouse status
 rigctl mouse dpi get
 rigctl mouse dpi set 800
@@ -912,12 +916,14 @@ The Ajazz protocol is the clearest candidate for later extraction into a reusabl
 
 ### Phase 1 — Foundation
 
-**Current status (2026-11-30):** original #1–#11 deliver the component baseline,
+**Current status (2026-12-03):** original #1–#11 deliver the component baseline,
 including 114 ordinary tests and one ignored journal probe at that baseline.
 Issue #25 adds status contract types, request validation and bounded client
 communication; issue #26 adds bounded daemon serving and `system.status`.
-CLI and startup-configuration integration are still pending. Foundation remains
-incomplete until those pieces operate together. The accepted
+At the original component baseline CLI and startup-configuration integration were
+pending. F03 CLI integration is implemented and verified in the working tree;
+F04 startup configuration and F05 completion audit remain pending. Foundation
+remains incomplete. The accepted
 [Foundation completion plan](../plans/foundation/README.md) specifies five ordered
 packages: protocol/client safeguards, serving daemon/status, real CLI, startup
 configuration, and integrated completion evidence. Its

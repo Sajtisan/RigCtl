@@ -15,7 +15,7 @@ The original reference records the baseline wire contract. The later
 [planned Foundation section](#foundation-implementation-plan) selects missing
 status/resource semantics under D016. Issue #25 implements the library subset
 described below; issue #26 implements bounded production daemon serving and status.
-CLI integration remains planned.
+Issue #27 adds verified CLI integration in the working tree.
 
 ## Implementation status
 
@@ -29,7 +29,7 @@ lifecycle implementation. It does not imply a released or merged feature.
 | Client transport library | Four admitted IDs, bounded replies/events, strict peer validation, 2-second connect and 5-second total transactions, cancellation/partial-I/O invalidation; controlled peer tests |
 | Production daemon | Owns bounded acceptance, persistent readers, at most four request tasks/queued responses per client, serialized writers, deadlines, and cancellation/joining before owned cleanup |
 | Methods and subscriptions | Only read-only `system.status` is installed; no subscription handler or event producer |
-| User-facing CLI | Placeholder with `--json` and usage-error rendering; reusable output/exit policy exists, but commands do not drive the client library yet |
+| User-facing CLI | Status uses the bounded standard-XDG client; version/help are local; JSON and verbose flags are global. Verified by the F03 process tests |
 
 Except for `system.status`, method names and event exchanges below describe the intended
 protocol, not working commands against the current daemon. Pretty-printed JSON is shown
@@ -405,9 +405,11 @@ separate local classification (`2`), while daemon `invalid_request` is an
 operation failure (`1`). `daemon_unavailable` maps to `3`; other public codes,
 including future unknown codes, map to `1`. Success maps to `0`.
 
-The executable currently uses this path only for its placeholder result and usage
-errors with optional `--json`; real commands and client dispatch do not exist yet.
-Hardware-specific mappings remain planned; server handler timeouts and connection
+The executable uses this path for status, local version and usage errors.
+Help and `--version` remain text with `--json`; verbose diagnostics use controlled
+stderr only, not CLI journald. Status does not retry, start the daemon, open
+configuration/profile files or access hardware; the F03 process tests verify that
+path. Hardware-specific mappings remain planned; server handler timeouts and connection
 recovery, client deadlines without retries, and daemon lifecycle logging are implemented.
 Future backends must construct safe public context at their owning
 boundary and keep raw errors local. Partial application remains failure; optional
@@ -417,19 +419,19 @@ rollback context must not imply transactional behavior.
 
 See [protocol and transport tests](../tests/ipc.md) for exact implemented coverage.
 In particular, hardware-method fixture names do not prove a production method exists.
-F02 adds running-daemon status and failure-isolation tests.
+F02 adds running-daemon status and failure-isolation tests. F03 adds CLI
+process and real-pair tests.
 
-Work remaining includes CLI integration, further operation schemas,
-and executable-to-executable CLI tests. Client safeguards, bounded daemon serving
-and status below are implemented; event producers/subscriptions remain outside
-the milestone gate.
+Work remaining includes further operation schemas. Client safeguards, bounded
+daemon serving and status below are implemented; event producers/subscriptions
+remain outside the milestone gate.
 
 ## Foundation implementation plan
 
 The following contracts were selected on 2026-11-30 under
 [decision D016](../development/decisions.md#d016-foundation-completion-boundary-and-integration-contracts).
-F01 library contracts and F02 server are implemented; F03 CLI
-integration remains planned. The current implementation-status table
+F01 library contracts, F02 server and F03 CLI integration are implemented in the
+working tree. The current implementation-status table
 above remains authoritative for existing code. See the
 [Foundation completion plan](../plans/foundation/README.md) and F01–F05 for
 implementation order, scope and acceptance tests. Event/subscription examples
@@ -533,8 +535,9 @@ validation remain daemon-owned. No D-Bus, HID, Bluetooth, or PipeWire calls occu
 ```
 
 This is the successful **result object**, wrapped by the existing IPC success
-envelope and eventually printed directly by `rigctl status --json`. Its shared
-data types and the production handler exist; the CLI command remains F03 work.
+envelope and printed directly by `rigctl status --json`. Its shared
+data types, production handler and CLI command exist in the working tree and are
+verified together by the F03 real-pair test.
 Version comes from daemon package metadata;
 uptime is monotonic milliseconds since application startup begins (including
 configuration load), represented as a nonnegative `u64` with saturating conversion.

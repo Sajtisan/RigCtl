@@ -124,7 +124,11 @@ rather than:
 rigctl mouse dpi 800
 ```
 
-Initial command hierarchy:
+The initial CLI implements `status` and local `version`; that integration is
+verified in the working tree. The remaining hardware and profile examples below
+are planned, not implemented commands.
+
+Planned command hierarchy:
 
 ```bash
 rigctl status

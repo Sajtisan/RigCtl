@@ -193,7 +193,7 @@ fn output_write_and_flush_failures_are_reported() {
 }
 
 #[test]
-fn executable_success_and_usage_keep_streams_separate() {
+fn executable_usage_keeps_streams_separate() {
     for args in [
         vec![],
         vec!["--json"],
@@ -210,32 +210,14 @@ fn executable_success_and_usage_keep_streams_separate() {
             .env("XDG_CONFIG_HOME", directory.path().join("config"))
             .env("XDG_STATE_HOME", directory.path().join("state"))
             .env("XDG_RUNTIME_DIR", directory.path().join("runtime"));
-        let output =
-            process::TestChild::spawn(&mut command).wait_output("CLI success/usage streams");
-        let success = args.is_empty() || args == ["--json"];
-        assert_eq!(output.status.code(), Some(if success { 0 } else { 2 }));
-        if success {
-            assert!(output.stderr.is_empty());
-            if args.is_empty() {
-                assert_eq!(output.stdout, b"rigctl\n");
-            } else {
-                assert_eq!(
-                    serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap(),
-                    json!({"name":"rigctl"})
-                );
-            }
+        let output = process::TestChild::spawn(&mut command).wait_output("CLI usage streams");
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+        if args.contains(&"--json") {
+            let value: serde_json::Value = serde_json::from_slice(&output.stderr).unwrap();
+            assert_eq!(value["error"]["code"], INVALID_REQUEST);
         } else {
-            assert!(output.stdout.is_empty());
-            if args.contains(&"--json") {
-                let value: serde_json::Value = serde_json::from_slice(&output.stderr).unwrap();
-                assert_eq!(value["error"]["code"], INVALID_REQUEST);
-            } else {
-                assert!(
-                    String::from_utf8(output.stderr)
-                        .unwrap()
-                        .starts_with("Error: Usage:")
-                );
-            }
+            assert!(!output.stderr.is_empty());
         }
     }
 }

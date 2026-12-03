@@ -2,7 +2,8 @@
 
 [Back to the test guide](./README.md)
 
-Issue #5 adds 19 tests to the existing 39, requiring no hardware or services.
+At the issue #5 baseline, 19 tests were added to the existing 39, requiring no
+hardware or services. Counts below describe that inventory.
 
 | Source | Coverage |
 | --- | --- |
@@ -30,8 +31,7 @@ Socket tests need an environment allowing Unix sockets. Local validation used
 Rust/Cargo 1.95.0. No exhaustive backend-specific mapping is claimed: no D-Bus,
 HID, PipeWire or Bluetooth backend exists. Synthetic source diagnostic strings
 exercise redaction at current typed boundaries, not real backend integrations.
-The real CLI process tests exercise success (`0`) and usage (`2`). Operation (`1`)
-and unavailable (`3`) output paths are exercised through the reusable renderer and
-client tests, since no production command invokes the client yet. No version
-validation, request dispatcher, timeout enforcement, logging or rollback behavior
-is introduced or verified. Optional rollback data is only an error fixture.
+At the issue #5 baseline, CLI process tests exercised success (`0`) and usage (`2`);
+operation (`1`) and unavailable (`3`) paths used the reusable renderer and client
+tests. F03 added the production status command and its process tests; see the
+[initial CLI inventory](./ipc.md#issue-27-initial-cli). The historical error fixtures do not establish backend or rollback behavior.
