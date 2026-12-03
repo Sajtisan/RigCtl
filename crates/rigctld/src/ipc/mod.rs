@@ -2,6 +2,7 @@ mod codec;
 mod connection;
 mod framing;
 mod server;
+pub(crate) mod serving;
 
 pub use codec::{RequestReadError, ResponseWriteError};
 pub use connection::IpcConnection;

@@ -24,7 +24,7 @@ RigCtl is **not** a generic plugin/module framework.
 
 The application will primarily be implemented in **Rust**.
 
-A browser frontend is no longer part of the architecture. A graphical interface may be added later through Omarchy / Quickshell and should consume the same backend as the CLI.
+A browser frontend is no longer part of the architecture. A graphical interface may be added later through Quickshell on NixOS and should consume the same backend as the CLI.
 
 ---
 
@@ -322,10 +322,12 @@ Tokio executable entry point. Production startup registers SIGINT and SIGTERM
 handlers before binding the socket. Tests can provide an explicit runtime directory
 and an injected shutdown future without modifying global environment variables.
 Logging is installed before signal registration. Configuration, state restoration,
-and individual subsystem initialization remain placeholders. The skeleton binds the IPC
-listener but does not yet accept or dispatch requests.
+and individual subsystem initialization remain placeholders. The daemon serves
+read-only `system.status` through a bounded accept/read/dispatch/write lifecycle;
+configuration is reported as `not_loaded`.
 
-Orderly shutdown closes the listener and removes the socket only if its filesystem
+Orderly shutdown stops acceptance, cancels and joins clients and their request/writer
+work, then closes the listener and removes the socket only if its filesystem
 identity still matches the owned socket. Normal resource drops perform best-effort
 cleanup; explicit shutdown reports cleanup failures. The runtime directory remains.
 An occupied socket path is a startup error, and automatic recovery of stale sockets
@@ -1154,7 +1156,7 @@ RigCtl is not intended to replace a full mixer, Bluetooth manager, or desktop au
 
 A standalone browser UI is no longer planned.
 
-The eventual GUI should be implemented through **Omarchy / Quickshell** and use the same backend as the CLI.
+The eventual GUI should be implemented through **Quickshell on NixOS** and use the same backend as the CLI.
 
 ```text
 Quickshell UI
@@ -1263,11 +1265,11 @@ RigCtl does not currently require a user data directory. `$XDG_DATA_HOME/rigctl/
 
 ## Packaging
 
-The primary target is **Omarchy / Arch Linux**.
+The primary target is **NixOS**.
 
-Release packaging is planned to use Arch Linux tooling. The initial
+Release packaging is planned to use Nix tooling for NixOS. The initial
 [development user unit](../../packaging/systemd/rigctld.service) and its
-[manual installation guide](../development/systemd.md) are available; no Arch
+[manual installation guide](../development/systemd.md) are available; no Nix
 package or package-time enablement is implemented.
 
 Conceptual package:
@@ -1402,8 +1404,8 @@ RigCtl/
 │   │   └── rigctld.service
 │   ├── udev/
 │   │   └── ...
-│   └── arch/
-│       └── PKGBUILD
+│   └── nix/
+│       └── ...
 │
 └── test-data/
     ├── profiles/
@@ -1766,7 +1768,7 @@ Reverse-engineered Ajazz packets should be stored as reproducible fixtures where
 Current planned environment:
 
 ```text
-Operating System:    Omarchy / Arch Linux
+Operating System:    NixOS
 Language:            Rust
 Build System:        Cargo
 Version Control:     Git
@@ -1801,7 +1803,7 @@ Socket:              $XDG_RUNTIME_DIR/rigctl/rigctld.sock
 Socket Permissions:  directory 0700 / socket 0600
 Service Management:  systemd user service
 Device Management:   udev
-Packaging:           Arch PKGBUILD / pacman
+Packaging:           Nix
 Future UI:           Quickshell
 ```
 
@@ -1868,10 +1870,10 @@ Config file             $XDG_CONFIG_HOME/rigctl/config.toml
 Profiles                separate mouse/audio/keyboard TOML files
 Profile identity        lowercase kebab-case filename
 Persistent state        $XDG_STATE_HOME/rigctl/
-Packaging               Arch Linux / pacman
+Packaging               Nix / NixOS
 
-Future UI               Omarchy / Quickshell
-Development platform    Omarchy / Arch Linux
+Future UI               Quickshell on NixOS
+Development platform    NixOS
 ```
 
 The exact libraries may change if hardware investigation or Linux integration requirements reveal needs that cannot be handled cleanly by the initially selected tools.

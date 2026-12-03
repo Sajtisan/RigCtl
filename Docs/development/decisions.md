@@ -72,6 +72,7 @@ Later entries identify their own scope.
 | [D015](#d015-test-owned-peers-and-focused-support-modules) | Test-owned peers and focused support modules | Accepted |
 | [D016](#d016-foundation-completion-boundary-and-integration-contracts) | Foundation completion boundary and integration contracts | Accepted plan; F01 libraries implemented under D017, integration pending |
 | [D017](#d017-foundation-ipc-library-safeguards) | Foundation IPC library safeguards | Accepted; implemented in working tree |
+| [D018](#d018-cancellation-safe-daemon-lifecycle-supervision) | Cancellation-safe daemon lifecycle supervision | Accepted; implemented and automatically verified in working tree |
 
 ## D001 Library-owned lifecycle
 
@@ -652,11 +653,52 @@ services or hardware.
 [test inventory](../tests/ipc.md#issue-25-foundation-safeguards),
 [F01 implementation](../plans/foundation/f01-protocol-and-client.md).
 
+## D018 Cancellation-safe daemon lifecycle supervision
+
+**Recorded:** 2026-12-02 · **Status:** Accepted; implemented and automatically verified in working tree · **Scope:** Issue #26 / F02 remediation
+
+**Context:** F02's normal shutdown joins client work before removing the socket.
+Direct cancellation of `Application::run_until` previously bypassed that sequence:
+the socket guard could remove the pathname before accepted client tasks stopped.
+
+**Decision:** Once `run_until` is polled, one lifecycle supervisor owns the
+application, server, and bounded client-task tree through teardown. The caller
+retains its shutdown future and sends its result through a one-shot channel.
+Dropping the caller closes that channel and requests normal shutdown. The
+supervisor stops acceptance, cancels clients, applies the one-second task drain,
+aborts and joins remaining work, then performs identity-aware socket cleanup.
+No cleanup task is created from `Drop`.
+
+The supervisor captures the caller's current tracing subscriber when it is
+spawned. Task-scoped subscribers therefore retain lifecycle and cleanup
+diagnostics, including after caller cancellation, without installing a global
+subscriber. This does not add dispatcher propagation to separately spawned
+connection tasks.
+
+**Consequences:** Awaiting `run_until` still waits for cleanup and reports errors;
+the primary shutdown error retains precedence over cleanup failure. A polled
+future's cancellation now requests asynchronous cleanup rather than promising
+immediate pathname removal. Its supervisor handle may be detached, but the
+supervisor retains ownership of its resources until bounded teardown completes.
+The Tokio runtime must remain alive and driven for that work to finish.
+An unpolled future creates no supervisor and releases its socket synchronously.
+Runtime destruction, SIGKILL, and crashes retain best-effort drop semantics, not
+graceful asynchronous teardown guarantees. Public method signatures and
+borrowed/non-`Send` shutdown futures remain supported.
+
+Controlled cancellation tests assert resource destruction before socket cleanup;
+public lifecycle tests exercise direct future drop and same-path restart.
+Focused and workspace checks pass; no service or hardware evidence is implied.
+
+**References:** [Lifecycle implementation](../../crates/rigctld/src/app.rs),
+[cancellation tests](../../crates/rigctld/src/ipc/cancellation_tests.rs),
+[F02 plan and evidence](../plans/foundation/f02-serving-daemon.md).
+
 ## Open questions and deferred work
 
 Foundation dispatch, status fields and resource/error policy are selected in
 D016/F01–F02. F01 library safeguards/types are implemented under D017; production
-daemon and CLI integration remain pending. Event subscriptions stay with the first
+daemon serving is implemented by F02; CLI integration remains pending. Event subscriptions stay with the first
 real producer rather than being implied by a status handler.
 
 These are not accepted decisions:

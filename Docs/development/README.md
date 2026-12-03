@@ -14,20 +14,20 @@ global/mouse structural parsing, plus issue #8 intentional safe replacement,
 issue #9 tracing/journald logging, and the issue #10 initial development user service.
 That describes local code, not a released or merged version. The workspace,
 protocol types, transport components, and daemon lifecycle exist. Full command
-parsing,
-production request dispatch, state persistence,
+parsing, state persistence,
 hardware backends, and release packaging are unfinished. The initial
 [user-service guide](./systemd.md) covers development installation and operation.
 
 The accepted [Foundation completion plan](../plans/foundation/README.md) and its
-five issue drafts cover the remaining production integration. Selected future
-timeouts/status/configuration behavior must not be mistaken for implemented code.
-F01 is implemented in the working tree for issue #25; F02–F05 remain pending.
+five work packages cover the production integration. Planned startup
+configuration behavior must not be mistaken for implemented code.
+F01 and F02 are implemented in the working tree; F03 (#27), F04 (#28),
+and F05 (#29) remain pending.
 See the [library contracts and compatibility notes](../design/ipc.md#issue-25-library-contracts).
 
 ## Development environment
 
-- Use Linux; the initial target is Omarchy / Arch Linux.
+- Use Linux; the initial target is NixOS.
 - Install Rust and Cargo with support for Rust edition 2024 and Cargo resolver 3.
   The repository currently sets neither an explicit minimum Rust version nor a
   pinned toolchain file. Record a compatibility decision before introducing either.
@@ -75,8 +75,8 @@ After shutdown, the socket is gone but the temporary base and `rigctl/` director
 remain. Inspect them if needed; this example does not automatically delete them.
 The temporary override applies to that command only.
 
-The listener does not yet accept or dispatch requests. A socket file existing
-does not mean commands can be served. `cargo run -p rigctl` still prints `rigctl`;
+The listener accepts bounded IPC requests and dispatches read-only `system.status`.
+A socket file alone does not establish readiness or a working CLI command. `cargo run -p rigctl` still prints `rigctl`;
 `cargo run -p rigctl -- --json`
 prints the placeholder object `{"name":"rigctl"}`. Other arguments produce a
 concise usage error on stderr and exit `2`; with `--json` the error is
@@ -123,7 +123,7 @@ name alone does not mean the integration exists.
 stages. `Application::start`/`start_defaults` emit events through the caller's
 subscriber without changing global logging state; library hosts install their own
 subscriber. Configuration/state/hardware startup hooks still do no work and emit
-no successful initialization events. The bound IPC listener does not serve requests.
+no successful initialization events. The IPC listener serves read-only `system.status`.
 
 The default filter is INFO, including when `RUST_LOG` is absent or empty. Both
 journald and stderr receive the same filtered events. Standard `EnvFilter` syntax

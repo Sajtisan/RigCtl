@@ -24,8 +24,8 @@ lifecycle suites verify unchanged permissions, ownership, and cleanup.
 
 Resolution does not validate existence, access, runtime-base security, or session
 lifetime. Those are not guarantees of these tests. Global/mouse parsing and
-profile filenames now have separate tests; state persistence and request dispatch
-remain unimplemented.
+profile filenames now have separate tests; state persistence remains unimplemented.
+F02 request dispatch and status are covered by the [IPC suites](./ipc.md#bounded-production-serving-f02).
 
 ## Profile filenames (issue #7)
 

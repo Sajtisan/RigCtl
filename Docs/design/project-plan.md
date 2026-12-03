@@ -2,7 +2,7 @@
 
 ## Overview
 
-**RigCtl** is a lightweight Linux hardware and system-control project designed primarily for an Omarchy / Arch Linux desktop setup.
+**RigCtl** is a lightweight Linux hardware and system-control project designed primarily for a NixOS desktop setup.
 
 The initial version focuses on three concrete subsystems:
 
@@ -23,9 +23,9 @@ The main goals are:
 - CLI-first development;
 - one lightweight Linux-native daemon;
 - clean separation of device-specific protocol logic from presentation/UI code;
-- later integration with Omarchy / Quickshell.
+- later integration with Quickshell on NixOS.
 
-The CLI and daemon will be implemented first. A graphical interface is intentionally deferred and is expected to live in the Omarchy / Quickshell environment rather than in a browser or Electron application.
+The CLI and daemon will be implemented first. A graphical interface is intentionally deferred and is expected to use Quickshell on NixOS rather than a browser or Electron application.
 
 ---
 
@@ -202,8 +202,9 @@ initialization, configuration, persistent state, and independent subsystem
 initialization, then binds the existing IPC listener. Logging initializes before
 signal registration and those stages. These integration stages do
 not yet access configuration, state, or hardware. SIGINT and SIGTERM trigger clean
-shutdown and owned-socket cleanup. Accepting and dispatching requests remain future
-integration work; the skeleton does not serve commands yet.
+shutdown, cancellation/joining of owned client work, and owned-socket cleanup.
+Bounded production serving now installs read-only `system.status`, reporting
+configuration as `not_loaded`; other methods remain uninstalled.
 
 ---
 
@@ -679,7 +680,7 @@ promoting device-specific behavior into subsystem requirements.
 
 A graphical interface is planned only after the CLI/daemon backend is mature.
 
-It is expected to be implemented through **Omarchy / Quickshell**.
+It is expected to be implemented through **Quickshell on NixOS**.
 
 Potential UI capabilities:
 
@@ -742,7 +743,7 @@ The initial subsystems should avoid unnecessary polling. Fan-curve evaluation wi
 
 ## Linux Integration
 
-RigCtl primarily targets **Omarchy / Arch Linux**.
+RigCtl primarily targets **NixOS**.
 
 Expected integration points:
 
@@ -767,7 +768,7 @@ The initial [development user service](../development/systemd.md) supplies the
 minimal unit and explicit installation/enablement instructions. It launches the
 normal binary at `%h/.local/bin/rigctld`, retains structured journal logging and
 stderr forwarding, and uses existing SIGTERM cleanup. Process startup is not
-request readiness: dispatch remains unimplemented. Final restart policy, backend
+request readiness: query `system.status` to establish serving readiness. Final restart policy, backend
 ordering, failure backoff, shutdown timeout, log-filter overrides, service
 environment, hardening, and package-time enablement remain deferred.
 
@@ -787,7 +788,7 @@ The permissions required by the initial subsystems still need to be finalized. F
 
 ## Packaging
 
-Arch Linux packaging is the initial target.
+Nix packaging for NixOS is the initial target.
 
 Conceptually, the project should install as one package:
 
@@ -914,7 +915,8 @@ The Ajazz protocol is the clearest candidate for later extraction into a reusabl
 **Current status (2026-11-30):** original #1–#11 deliver the component baseline,
 including 114 ordinary tests and one ignored journal probe at that baseline.
 Issue #25 adds status contract types, request validation and bounded client
-communication; daemon/CLI integration is still pending. Foundation remains
+communication; issue #26 adds bounded daemon serving and `system.status`.
+CLI and startup-configuration integration are still pending. Foundation remains
 incomplete until those pieces operate together. The accepted
 [Foundation completion plan](../plans/foundation/README.md) specifies five ordered
 packages: protocol/client safeguards, serving daemon/status, real CLI, startup
@@ -1001,7 +1003,7 @@ must be explicit rather than hidden behind startup placeholders.
 - integration tests;
 - mocked backend tests where possible;
 - hardware-in-the-loop tests;
-- Arch packaging;
+- Nix packaging for NixOS;
 - systemd user-service packaging;
 - installation documentation;
 - troubleshooting documentation;
@@ -1030,7 +1032,7 @@ must be explicit rather than hidden behind startup placeholders.
 
 After the CLI/daemon backend is mature:
 
-- Omarchy / Quickshell integration;
+- Quickshell integration on NixOS;
 - mouse controls;
 - keyboard controls;
 - fan controls and graphical curves after the fan subsystem has been implemented;

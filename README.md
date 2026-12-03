@@ -7,8 +7,9 @@ It is designed around a single user-level daemon (`rigctld`) and a small command
 > **Status:** Early development. The architecture and project plan are defined, while the initial implementation is being built out. Hardware support listed below is planned unless explicitly marked otherwise.
 
 Issue #25 adds typed status contracts, duplicate-aware request validation, and bounded,
-cancellation-safe client communication. The original Foundation components exist, but production request dispatch,
-working CLI commands and startup configuration integration are still pending.
+cancellation-safe client communication. Issue #26 adds bounded production serving
+and read-only `system.status`. Working CLI commands and startup configuration
+integration are still pending.
 The [Foundation completion plan](./Docs/plans/foundation/README.md) defines five
 follow-up work packages and an application-level completion checklist.
 
@@ -84,7 +85,7 @@ The CLI does not contain hardware logic. Configuration, state, hardware validati
 
 ## Linux integration
 
-The initial target environment is **Omarchy / Arch Linux**.
+The initial target environment is **NixOS**.
 
 Planned Linux integration includes:
 
@@ -166,8 +167,8 @@ architectural decisions, hardware research, troubleshooting, and test coverage.
 
 RigCtl is currently under active development. The initial
 [development user-service guide](./Docs/development/systemd.md) covers building,
-installation, lifecycle management, logs, updates, and removal. The daemon still
-does not dispatch commands; full end-user usage remains future work.
+installation, lifecycle management, logs, updates, and removal. The daemon serves
+read-only `system.status` over IPC; CLI command integration remains future work.
 
 The project is designed so most daemon, IPC, configuration, and error-handling behavior can be tested without physical hardware. Hardware-in-the-loop testing is reserved for behavior that genuinely requires the target devices.
 

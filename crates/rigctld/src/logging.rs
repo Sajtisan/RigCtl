@@ -197,7 +197,8 @@ mod tests {
             output.contains("operation=\"bind\" subsystem=\"ipc\" backend=\"unix_socket\""),
             "{output}"
         );
-        assert!(output.contains("request dispatch not implemented"));
+        assert!(output.contains("serving requests"));
+        assert!(!output.contains("request dispatch not implemented"));
         assert!(output.contains("operation=\"shutdown\" subsystem=\"daemon\""));
         assert!(output.contains("Daemon stopped"));
         assert!(!output.contains(&temp.path().display().to_string()));
@@ -296,10 +297,146 @@ mod tests {
                 assert_eq!(error.to_string(), "primary SECRET");
             })
         });
-        assert!(output.contains("operation=\"wait_for_shutdown\""));
+        assert!(output.contains("operation=\"serve_or_shutdown\""));
         assert!(output.contains("operation=\"cleanup\""));
         assert!(!output.contains("SECRET"));
         assert!(!output.contains("Daemon stopped"));
+    }
+
+    #[tokio::test]
+    async fn scoped_subscriber_receives_shutdown_failure_without_private_data() {
+        use tracing::instrument::WithSubscriber;
+
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("SECRET-runtime");
+        let output = Capture::default();
+        let subscriber = subscriber(
+            Ok("trace".into()),
+            Err(io::Error::other("journal unavailable")),
+            &mut io::sink(),
+            output.clone(),
+        );
+        let lifecycle = async {
+            let app = crate::Application::start(&path).unwrap();
+            let socket = app.socket_path().to_path_buf();
+            let error = app
+                .run_until(async { Err(io::Error::new(io::ErrorKind::TimedOut, "SECRET error")) })
+                .await
+                .unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+            assert_eq!(error.to_string(), "SECRET error");
+            assert!(!socket.exists());
+        }
+        .with_subscriber(subscriber);
+        tokio::time::timeout(std::time::Duration::from_secs(5), lifecycle)
+            .await
+            .unwrap();
+
+        let text = output.text();
+        assert!(!text.contains("SECRET"), "{text}");
+        assert!(!text.contains("Daemon stopped"), "{text}");
+        assert!(text.contains("operation=\"serve_or_shutdown\""), "{text}");
+        assert!(text.contains("error_code=timeout"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn scoped_subscriber_receives_cleanup_failure_and_preserves_primary_error() {
+        use tracing::instrument::WithSubscriber;
+
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("SECRET-runtime");
+        let moved = temp.path().join("moved");
+        let output = Capture::default();
+        let subscriber = subscriber(
+            Ok("trace".into()),
+            Err(io::Error::other("journal unavailable")),
+            &mut io::sink(),
+            output.clone(),
+        );
+        let lifecycle = async {
+            let app = crate::Application::start(&path).unwrap();
+            let socket_name = app.socket_path().file_name().unwrap().to_owned();
+            std::fs::rename(&path, &moved).unwrap();
+            std::fs::write(&path, "SECRET replacement").unwrap();
+            let error = app
+                .run_until(async { Err(io::Error::other("SECRET primary")) })
+                .await
+                .unwrap_err();
+            assert_eq!(error.to_string(), "SECRET primary");
+            assert_eq!(std::fs::read(&path).unwrap(), b"SECRET replacement");
+            assert!(moved.join(socket_name).exists());
+        }
+        .with_subscriber(subscriber);
+        tokio::time::timeout(std::time::Duration::from_secs(5), lifecycle)
+            .await
+            .unwrap();
+
+        let text = output.text();
+        assert!(!text.contains("SECRET"), "{text}");
+        assert!(!text.contains("Daemon stopped"), "{text}");
+        assert!(text.contains("operation=\"serve_or_shutdown\""), "{text}");
+        assert!(text.contains("operation=\"cleanup\""), "{text}");
+    }
+
+    #[tokio::test]
+    async fn scoped_subscriber_survives_caller_cancellation_through_cleanup() {
+        use std::time::Duration;
+        use tracing::instrument::WithSubscriber;
+
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("SECRET-runtime");
+        let output = Capture::default();
+        let subscriber = subscriber(
+            Ok("trace".into()),
+            Err(io::Error::other("journal unavailable")),
+            &mut io::sink(),
+            output.clone(),
+        );
+        let (started_tx, started_rx) = tokio::sync::oneshot::channel();
+        let (socket_tx, socket_rx) = tokio::sync::oneshot::channel();
+        let mut callers = tokio::task::JoinSet::new();
+        callers.spawn(
+            async move {
+                let app = crate::Application::start(&path).unwrap();
+                socket_tx.send(app.socket_path().to_path_buf()).unwrap();
+                app.run_until(async {
+                    started_tx.send(()).unwrap();
+                    std::future::pending().await
+                })
+                .await
+            }
+            .with_subscriber(subscriber),
+        );
+        let socket = tokio::time::timeout(Duration::from_secs(5), socket_rx)
+            .await
+            .unwrap()
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(5), started_rx)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(socket.exists());
+        callers.abort_all();
+        assert!(
+            tokio::time::timeout(Duration::from_secs(5), callers.join_next())
+                .await
+                .unwrap()
+                .unwrap()
+                .unwrap_err()
+                .is_cancelled()
+        );
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while socket.exists() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+
+        let text = output.text();
+        assert!(!text.contains("SECRET"), "{text}");
+        assert!(text.contains("Daemon shutting down"), "{text}");
+        assert!(text.contains("Daemon stopped"), "{text}");
     }
 
     #[test]

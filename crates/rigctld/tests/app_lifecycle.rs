@@ -6,7 +6,59 @@ use std::{fs, future, io, os::unix::fs::symlink};
 
 use rigctld::Application;
 use tempfile::tempdir;
-use tokio::{net::UnixStream, sync::oneshot};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    net::UnixStream,
+    sync::oneshot,
+};
+
+#[tokio::test]
+async fn directly_dropping_polled_run_until_keeps_socket_until_active_client_stops() {
+    let temp = tempdir().unwrap();
+    let app = Application::start(temp.path()).unwrap();
+    let socket = app.socket_path().to_path_buf();
+    let mut running = Box::pin(app.run_until(future::pending()));
+    let client = async {
+        let mut stream = BufReader::new(UnixStream::connect(&socket).await.unwrap());
+        stream
+            .get_mut()
+            .write_all(b"{\"version\":1,\"type\":\"request\",\"id\":1,\"method\":\"system.status\",\"params\":{}}\n")
+            .await
+            .unwrap();
+        let mut response = String::new();
+        assert!(stream.read_line(&mut response).await.unwrap() > 0);
+        assert!(matches!(
+            serde_json::from_str::<rigctl_ipc::Response>(&response).unwrap(),
+            rigctl_ipc::Response::Success(_)
+        ));
+        stream
+    };
+    let client = tokio::select! {
+        result = &mut running => panic!("daemon stopped early: {result:?}"),
+        client = bounded("active status exchange", client) => client,
+    };
+    drop(running);
+    // No yield between cancellation and these observations: async teardown
+    // cannot already have joined the accepted connection on this runtime.
+    assert!(socket.exists(), "socket removed before client teardown");
+    let mut byte = [0];
+    assert_eq!(
+        client.get_ref().try_read(&mut byte).unwrap_err().kind(),
+        io::ErrorKind::WouldBlock
+    );
+    bounded("cancelled lifecycle cleanup", async {
+        while socket.exists() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    assert_eq!(client.get_ref().try_read(&mut byte).unwrap(), 0);
+    Application::start(temp.path())
+        .unwrap()
+        .run_until(async { Ok(()) })
+        .await
+        .unwrap();
+}
 
 #[tokio::test]
 async fn waits_for_shutdown_without_hardware_and_cleans_up_for_restart() {
@@ -91,6 +143,36 @@ async fn cancelling_running_application_cleans_up() {
             .unwrap_err()
             .is_cancelled()
     );
+    bounded("cancelled lifecycle cleanup", async {
+        while socket.exists() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    assert!(!socket.exists());
+}
+
+#[tokio::test]
+async fn shutdown_future_can_borrow_non_send_state() {
+    let temp = tempdir().unwrap();
+    let called = std::rc::Rc::new(std::cell::Cell::new(false));
+    Application::start(temp.path())
+        .unwrap()
+        .run_until(async {
+            called.set(true);
+            Ok(())
+        })
+        .await
+        .unwrap();
+    assert!(called.get());
+}
+
+#[tokio::test]
+async fn dropping_unpolled_run_until_cleans_up_synchronously() {
+    let temp = tempdir().unwrap();
+    let app = Application::start(temp.path()).unwrap();
+    let socket = app.socket_path().to_path_buf();
+    drop(app.run_until(future::pending()));
     assert!(!socket.exists());
 }
 
@@ -182,6 +264,27 @@ async fn explicit_cleanup_failure_is_reported() {
     fs::write(&runtime, "blocking file").unwrap();
     let error = app.run_until(async { Ok(()) }).await.unwrap_err();
     assert!(error.to_string().contains("cleaning up IPC socket"));
+    assert_eq!(fs::read_to_string(runtime).unwrap(), "blocking file");
+}
+
+#[tokio::test]
+async fn shutdown_failure_takes_precedence_over_cleanup_failure() {
+    let temp = tempdir().unwrap();
+    let runtime = temp.path().join("rigctl");
+    let app = Application::start(&runtime).unwrap();
+    fs::rename(&runtime, temp.path().join("moved-runtime")).unwrap();
+    fs::write(&runtime, "blocking file").unwrap();
+    let error = app
+        .run_until(async {
+            Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "primary shutdown failure",
+            ))
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+    assert_eq!(error.to_string(), "primary shutdown failure");
     assert_eq!(fs::read_to_string(runtime).unwrap(), "blocking file");
 }
 

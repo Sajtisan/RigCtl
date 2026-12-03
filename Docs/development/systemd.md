@@ -9,8 +9,9 @@ account, without sudo. The CLI never starts or manages the service.
 ## Behavior and limits
 
 `Type=exec` reports successful execution of the binary, not application readiness.
-Even a bound socket and an active service do **not** mean commands can be served:
-the daemon does not yet accept or dispatch requests. There is no readiness
+Even a bound socket and an active service do **not** establish request readiness.
+The daemon accepts bounded IPC requests and dispatches read-only `system.status`;
+a successful status response establishes serving readiness. There is no readiness
 notification or socket activation. Configuration/state/hardware startup hooks
 remain placeholders.
 
@@ -32,7 +33,7 @@ shutdown timeout, `RUST_LOG`, hardening, or package-time enablement policy. Inst
 manager defaults apply for now, including no automatic restart by default; a failed
 daemon may remain failed until investigated and started again. These are initial
 development defaults, not finalized release decisions. There are no privileged
-helpers, udev rules, Arch packaging, or hardware integrations.
+helpers, udev rules, Nix packaging, or hardware integrations.
 
 ## Logging policy
 

@@ -7,6 +7,7 @@ only in `rigctld`. Ordinary tests need no running journal or hardware.
 
 ```bash
 cargo test -p rigctld --lib logging::tests --locked
+cargo test -p rigctld --test scoped_lifecycle_logging --locked
 cargo test -p rigctld --test daemon_process --locked
 ```
 
@@ -14,7 +15,7 @@ cargo test -p rigctld --test daemon_process --locked
 
 **Source:** [logging.rs](../../crates/rigctld/src/logging.rs)
 
-Nine ordinary tests inject journal setup failure and capture the production
+Twelve ordinary unit tests inject journal setup failure and capture the production
 subscriber's formatted output, including named event fields. They do not replace
 the test runner's global subscriber. The global-installation test launches its own
 test executable as a child invocation; the child injects journal failure
@@ -33,6 +34,15 @@ captures as the daemon process suite; timeout diagnostics include both streams.
 | `diagnostic_write_failure_preserves_operation_error_and_cleanup` | Broken diagnostic writers and unavailable journal do not panic, alter the original operation error, or prevent socket cleanup |
 | `simultaneous_shutdown_and_cleanup_failures_are_logged_without_changing_precedence` | Both failures visible, shutdown error retains precedence; no success event or raw secret |
 | `global_initialization_is_isolated_and_repeated_installation_is_nonfatal` | Child installs the production subscriber with unavailable journal, warns without panicking on second install, retains first subscriber and stderr stream |
+| `scoped_subscriber_receives_shutdown_failure_without_private_data` | Task-scoped subscriber receives controlled shutdown failure while original error and socket cleanup remain intact |
+| `scoped_subscriber_receives_cleanup_failure_and_preserves_primary_error` | Task-scoped subscriber receives shutdown and cleanup failures without leaking private data or changing error precedence |
+| `scoped_subscriber_survives_caller_cancellation_through_cleanup` | Subscriber remains attached to the lifecycle supervisor after the caller is aborted; shutdown completion and socket cleanup remain observable |
+
+The two [public scoped lifecycle tests](../../crates/rigctld/tests/scoped_lifecycle_logging.rs)
+wrap lifecycle futures with task-scoped subscribers on current-thread and
+multithread runtimes. Both require bind, shutdown-start, and completion events,
+without installing a global subscriber or holding a thread-local guard across
+runtime scheduling.
 
 Synthetic level probes test TRACE filtering without introducing protocol capture.
 No raw HID/Bluetooth logger exists. Sensitive-data tests exercise avoidance, not a
@@ -45,7 +55,7 @@ signals are also exercised by the daemon process suite.
 
 ## Process and stream behavior
 
-The eight [daemon process tests](./daemon-lifecycle.md#executable-behavior) retain
+The [daemon process tests](./daemon-lifecycle.md#executable-behavior) retain
 the original signal/socket assertions and now expect INFO diagnostics on stderr.
 They remove inherited `RUST_LOG` unless explicitly testing an override. New cases
 verify OFF cannot suppress the final returned startup error, invalid filters warn
