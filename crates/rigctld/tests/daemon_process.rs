@@ -154,6 +154,58 @@ fn malformed_and_exact_size_frames_are_isolated_from_other_clients() {
 }
 
 #[test]
+fn oversized_frame_reports_controlled_diagnostic_and_preserves_other_clients() {
+    let mut daemon = Daemon::start_with_environment(true, false, |command| {
+        command.env("RUST_LOG", "debug");
+    });
+    daemon.wait_ready();
+    let mut good = connect(&daemon);
+    let mut bad = connect(&daemon);
+    let mut payload = b"{\"PRIVATE-ARBITRARY-KEY\":\"PRIVATE-PAYLOAD-FRAGMENT".to_vec();
+    payload.resize(1024 * 1024 + 1, b'x');
+    // The server may close the connection while the oversized frame is being sent.
+    let _ = bad.get_mut().write_all(&payload);
+    match bad.read(&mut [0]) {
+        Ok(0) => {}
+        Err(error)
+            if matches!(
+                error.kind(),
+                std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::BrokenPipe
+            ) => {}
+        other => panic!("offending stream did not close: {other:?}"),
+    }
+    good.get_mut()
+        .write_all(&request(42, "system.status", serde_json::json!({})))
+        .unwrap();
+    let reply = response(&mut good);
+    assert_eq!(reply["id"], 42);
+    assert_eq!(reply["status"], "ok");
+
+    daemon.send_signal("-TERM");
+    let output = daemon.wait_exit();
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stdout.is_empty());
+    assert!(!daemon.socket().exists());
+    assert_lifecycle_diagnostics(&output);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    for private in [
+        "PRIVATE-ARBITRARY-KEY",
+        "PRIVATE-PAYLOAD-FRAGMENT",
+        daemon.temp.path().to_str().unwrap(),
+        "os error",
+    ] {
+        assert!(
+            !stderr.contains(private),
+            "unexpected {private:?}: {stderr}"
+        );
+    }
+    assert!(
+        stderr.contains("operation=\"oversized_frame\""),
+        "missing controlled oversized-frame diagnostic: {stderr}"
+    );
+}
+
+#[test]
 fn concurrent_persistent_clients_and_signal_shutdown_allow_restart() {
     for signal in ["-INT", "-TERM"] {
         let mut daemon = Daemon::start(true, false);

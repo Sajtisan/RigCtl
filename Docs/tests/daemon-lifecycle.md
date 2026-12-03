@@ -2,12 +2,23 @@
 
 [Back to the test guide](./README.md)
 
-These suites cover the issue #4 lifecycle implementation. The daemon binds its
-listener and waits for shutdown; it does not yet accept or dispatch commands.
+These suites cover the issue #4 lifecycle implementation and later serving work.
+The daemon accepts bounded IPC requests and dispatches read-only `system.status`.
 The rationale for the boundaries is recorded in
 [D001–D007](../development/decisions.md#decision-index).
 
 ## Application lifecycle
+
+Application cancellation requests asynchronous teardown of owned work while the
+runtime remains alive and driven. Public lifecycle and controlled
+[resource-ordering tests](../../crates/rigctld/src/ipc/cancellation_tests.rs) cover
+client termination before socket cleanup; runtime destruction or a crash cannot
+guarantee asynchronous teardown.
+
+The [scoped logging integration tests](../../crates/rigctld/tests/scoped_lifecycle_logging.rs)
+check bind and shutdown diagnostics under task-scoped subscribers on current-thread
+and multithread runtimes. Logging unit tests additionally cover scoped shutdown
+failures, cleanup failures, and subscriber retention after caller cancellation.
 
 **Source:** [app_lifecycle.rs](../../crates/rigctld/tests/app_lifecycle.rs)
 
@@ -15,13 +26,11 @@ The rationale for the boundaries is recorded in
 cargo test -p rigctld --test app_lifecycle
 ```
 
-These twelve integration tests call the public `Application` API directly within
+The lifecycle integration tests call the public `Application` API directly within
 a Tokio test runtime. Each test uses `tempfile::tempdir()` and supplies the RigCtl
 runtime directory explicitly, so it does not rely on the developer's XDG settings.
 `run_until()` accepts a shutdown future, letting tests control when the application
 ends without registering real process signals.
-Running tasks are owned by `JoinSet`, which aborts them on assertion failure rather
-than detaching them. Readiness and join deadlines name the failing phase.
 The waiting test uses a channel handshake to confirm that the shutdown future has
 been polled before asserting that the task remains running.
 
@@ -53,8 +62,8 @@ depending on permission checks that a privileged process could bypass.
 
 ### Limits
 
-- The idle client connects to the operating system's listener backlog. It is not
-  an accepted connection running a request handler, and no response is expected.
+- The idle-client lifecycle scenario does not establish a status response; see
+  [bounded production serving](./ipc.md#bounded-production-serving-f02).
 - Lifecycle tests demonstrate startup with no implemented hardware hooks. They do
   not demonstrate recovery from an unavailable real backend or initialization
   failures inside future configuration/state/subsystem implementations.

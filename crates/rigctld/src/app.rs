@@ -6,6 +6,8 @@ use std::{future::Future, io, path::Path};
 use rigctl_ipc::{RigCtlError, error_codes};
 
 use tokio::signal::unix::{SignalKind, signal};
+use tokio::sync::oneshot;
+use tracing::instrument::WithSubscriber;
 
 use crate::ipc::IpcServer;
 
@@ -47,12 +49,23 @@ impl Application {
     }
 
     /// Serve bounded client work until shutdown or a fatal listener failure.
+    ///
+    /// Once polled, a lifecycle supervisor owns the server through teardown.
+    /// Dropping this future requests shutdown; cleanup completes asynchronously
+    /// while the Tokio runtime remains alive. An unpolled future owns no tasks.
     pub async fn run_until<F>(self, shutdown: F) -> io::Result<()>
     where
         F: Future<Output = io::Result<()>>,
     {
-        let shutdown_result =
-            crate::ipc::serving::serve(&self.ipc_server, self.started, shutdown).await;
+        supervise_until(shutdown, move |shutdown| self.run_owned(shutdown)).await
+    }
+
+    async fn run_owned(self, shutdown: oneshot::Receiver<io::Result<()>>) -> io::Result<()> {
+        // Closing the caller's sender is cancellation, not a lifecycle failure.
+        let shutdown_result = crate::ipc::serving::serve(&self.ipc_server, self.started, async {
+            shutdown.await.unwrap_or(Ok(()))
+        })
+        .await;
         tracing::info!(
             operation = "shutdown",
             subsystem = "daemon",
@@ -75,6 +88,33 @@ impl Application {
         // Cleanup must run even when the shutdown source reports an error.
         shutdown_result.and(cleanup_result)
     }
+}
+
+/// Start exactly one lifecycle owner, not a cleanup task from Drop. Its handle
+/// may be detached by caller cancellation, but its server/child tree remains
+/// owned until bounded serving teardown and socket cleanup have both finished.
+/// The caller's shutdown future stays local: it need not be Send or 'static.
+pub(crate) async fn supervise_until<F, S>(
+    shutdown: F,
+    supervisor: impl FnOnce(oneshot::Receiver<io::Result<()>>) -> S,
+) -> io::Result<()>
+where
+    F: Future<Output = io::Result<()>>,
+    S: Future<Output = io::Result<()>> + Send + 'static,
+{
+    let (requested, received) = oneshot::channel();
+    let mut owner = tokio::spawn(supervisor(received).with_current_subscriber());
+    tokio::pin!(shutdown);
+    let result = tokio::select! {
+        biased;
+        result = &mut owner => result,
+        result = &mut shutdown => {
+            let _ = requested.send(result);
+            owner.await
+        }
+    };
+    result
+        .map_err(|error| io::Error::other(format!("daemon lifecycle supervisor failed: {error}")))?
 }
 
 pub async fn run() -> Result<(), RigCtlError> {

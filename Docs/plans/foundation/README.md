@@ -13,6 +13,9 @@ required. A working development user service and reproducible automated evidence
 support this flow. Closing the original eleven issues alone does not establish it.
 
 F01 supplies library safeguards and types; F02 supplies bounded serving and status.
+Cancellation teardown while the runtime remains alive and driven is implemented
+and covered by lifecycle and controlled resource-ordering tests. Runtime
+destruction or crashes cannot guarantee asynchronous teardown.
 CLI, startup configuration, and completion integration remain planned.
 The clean planning baseline is commit `400af9e`, the issue #11 implementation;
 its recorded suite contains 114 passing ordinary tests and one ignored journal
@@ -22,8 +25,8 @@ probe. PR #23 carries that work. Check current `main` before implementation.
 
 | Area | Implemented evidence | Work still required |
 | --- | --- | --- |
-| Workspace and errors | Three crates; v1 envelopes; stable error vocabulary/output helpers | Production dispatch using the new typed status and request validator |
-| Transport | Socket listener/client, framing, correlation, interleaved-event tests | Owned accept loop, dispatch, server limits and CLI wiring; client limits/deadlines now implemented |
+| Workspace and errors | Three crates; v1 envelopes; stable error vocabulary/output helpers; typed status dispatch | Further methods remain deferred |
+| Transport | Bounded owned accept loop, dispatch, client/server limits and deadlines | CLI wiring |
 | Daemon | Logging, signals, bounded client serving, read-only status and owned cleanup | Own loaded configuration and report its startup snapshot |
 | CLI | Placeholder, JSON/error renderer and exit policy | clap command parsing and actual daemon calls |
 | Configuration | XDG paths, strict global/mouse parsing, safe explicit replacement | Read-only startup policy, reference diagnostics and in-memory snapshot |

@@ -11,11 +11,20 @@ use tokio::{
 };
 
 type ClientReader = BufReader<ReadHalf<DuplexStream>>;
+
+struct OwnedTask<T>(JoinHandle<T>);
+
+impl<T> Drop for OwnedTask<T> {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 struct Client {
     reader: ClientReader,
     writer: WriteHalf<DuplexStream>,
     cancel: watch::Sender<bool>,
-    task: JoinHandle<()>,
+    task: OwnedTask<()>,
 }
 
 impl Client {
@@ -27,13 +36,13 @@ impl Client {
         let (client, server) = tokio::io::duplex(capacity);
         let (reader, writer) = tokio::io::split(server);
         let (cancel, cancellation) = watch::channel(false);
-        let task = tokio::spawn(connection_loop(
+        let task = OwnedTask(tokio::spawn(connection_loop(
             BufReader::new(reader),
             writer,
             cancellation,
             Limits::default(),
             Arc::new(handler),
-        ));
+        )));
         let (reader, writer) = tokio::io::split(client);
         Self {
             reader: BufReader::new(reader),
@@ -57,7 +66,7 @@ impl Client {
     }
 
     async fn closed(mut self) {
-        timeout(Duration::from_secs(5), &mut self.task)
+        timeout(Duration::from_secs(5), &mut self.task.0)
             .await
             .unwrap()
             .unwrap();
@@ -70,7 +79,7 @@ impl Client {
 
     async fn stop(mut self) {
         self.cancel.send(true).unwrap();
-        timeout(Duration::from_secs(5), &mut self.task)
+        timeout(Duration::from_secs(5), &mut self.task.0)
             .await
             .unwrap()
             .unwrap();
@@ -86,6 +95,26 @@ fn frame(id: u64) -> Vec<u8> {
 
 fn request(id: u64) -> Request {
     serde_json::from_slice(&frame(id)).unwrap()
+}
+
+#[tokio::test(start_paused = true)]
+async fn owned_task_aborts_after_timeout() {
+    let (started, ready) = oneshot::channel();
+    let (held, released) = oneshot::channel::<()>();
+    let mut task = OwnedTask(tokio::spawn(async move {
+        let _held = held;
+        started.send(()).unwrap();
+        pending::<()>().await;
+    }));
+    ready.await.unwrap();
+    assert!(timeout(Duration::from_secs(5), &mut task.0).await.is_err());
+    drop(task);
+    assert!(
+        timeout(Duration::from_secs(5), released)
+            .await
+            .unwrap()
+            .is_err()
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -176,7 +205,7 @@ async fn frame_progress_never_restarts_deadline_and_idle_expires() {
     client.writer.write_all(b"{").await.unwrap();
     tokio::task::yield_now().await;
     advance(Duration::from_secs(9)).await;
-    assert!(!client.task.is_finished());
+    assert!(!client.task.0.is_finished());
     client.writer.write_all(b" ").await.unwrap();
     tokio::task::yield_now().await;
     advance(Duration::from_secs(1)).await;
@@ -188,7 +217,7 @@ async fn frame_progress_never_restarts_deadline_and_idle_expires() {
     );
     tokio::task::yield_now().await;
     advance(Duration::from_secs(299)).await;
-    assert!(!client.task.is_finished());
+    assert!(!client.task.0.is_finished());
     advance(Duration::from_secs(1)).await;
     client.closed().await;
 }
@@ -250,7 +279,7 @@ async fn stalled_writer_expires_without_hiding_fifth_request() {
             }
         } else {
             advance(Duration::from_secs(4)).await;
-            assert!(!client.task.is_finished());
+            assert!(!client.task.0.is_finished());
             advance(Duration::from_secs(1)).await;
         }
         client.closed().await;
@@ -306,7 +335,7 @@ async fn connection_limit_rejects_excess_and_recovers_after_release() {
     let path = server.socket_path().to_owned();
     let (stop, stopped) = oneshot::channel();
     let started = Instant::now();
-    let serving = tokio::spawn(async move {
+    let mut serving = OwnedTask(tokio::spawn(async move {
         let result = serve_with(
             &server,
             async {
@@ -322,7 +351,7 @@ async fn connection_limit_rejects_excess_and_recovers_after_release() {
         .await;
         server.shutdown().unwrap();
         result
-    });
+    }));
     let mut first = tokio::net::UnixStream::connect(&path).await.unwrap();
     first.write_all(&frame(1)).await.unwrap();
     let mut first = BufReader::new(first);
@@ -362,7 +391,7 @@ async fn connection_limit_rejects_excess_and_recovers_after_release() {
     assert_eq!(response_id(&serde_json::from_slice(&reply).unwrap()), 2);
     stop.send(()).unwrap();
     assert!(
-        timeout(Duration::from_secs(5), serving)
+        timeout(Duration::from_secs(5), &mut serving.0)
             .await
             .unwrap()
             .unwrap()
@@ -423,7 +452,7 @@ async fn fatal_accept_joins_existing_clients_and_preserves_replacement_object() 
     let receiver = Arc::new(tokio::sync::Mutex::new(receiver));
     let dropped = Arc::new(AtomicUsize::new(0));
     let (admitted, mut seen) = mpsc::unbounded_channel();
-    let serving = tokio::spawn({
+    let mut serving = OwnedTask(tokio::spawn({
         let dropped = dropped.clone();
         async move {
             let handler_dropped = dropped.clone();
@@ -450,7 +479,7 @@ async fn fatal_accept_joins_existing_clients_and_preserves_replacement_object() 
             server.shutdown().unwrap();
             result
         }
-    });
+    }));
     let (mut client, connection) = tokio::net::UnixStream::pair().unwrap();
     incoming
         .send(Ok(super::super::IpcConnection::new(connection)))
@@ -470,7 +499,7 @@ async fn fatal_accept_joins_existing_clients_and_preserves_replacement_object() 
         )))
         .await
         .unwrap();
-    let error = timeout(Duration::from_secs(5), serving)
+    let error = timeout(Duration::from_secs(5), &mut serving.0)
         .await
         .unwrap()
         .unwrap()

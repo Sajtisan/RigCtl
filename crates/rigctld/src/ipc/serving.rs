@@ -21,7 +21,10 @@ use tokio::{
 };
 
 use super::{
-    IpcServer, RequestValidation, codec::write_response, framing::read_frame, validate_request,
+    IpcServer, RequestValidation,
+    codec::write_response,
+    framing::{FrameError, read_frame},
+    validate_request,
 };
 
 #[derive(Clone, Copy)]
@@ -91,6 +94,33 @@ where
     H: Fn(Request) -> HF + Send + Sync + 'static,
     HF: Future<Output = Response> + Send + 'static,
 {
+    serve_connections(
+        || {
+            let accepted = accept();
+            async move { accepted.await.map(super::IpcConnection::into_parts) }
+        },
+        shutdown,
+        limits,
+        handler,
+    )
+    .await
+}
+
+async fn serve_connections<A, AF, R, W, F, H, HF>(
+    mut accept: A,
+    shutdown: F,
+    limits: Limits,
+    handler: H,
+) -> io::Result<()>
+where
+    A: FnMut() -> AF,
+    AF: Future<Output = io::Result<(BufReader<R>, W)>>,
+    R: AsyncRead + Unpin + Send + 'static,
+    W: AsyncWrite + Unpin + Send + 'static,
+    F: Future<Output = io::Result<()>>,
+    H: Fn(Request) -> HF + Send + Sync + 'static,
+    HF: Future<Output = Response> + Send + 'static,
+{
     let handler = Arc::new(handler);
     let (cancel, cancelled) = watch::channel(false);
     let mut clients = JoinSet::new();
@@ -101,8 +131,7 @@ where
             result = &mut shutdown => break result,
             Some(_) = clients.join_next(), if !clients.is_empty() => {},
             accepted = accept() => match accepted {
-                Ok(connection) if clients.len() < limits.connections => {
-                    let (reader, writer) = connection.into_parts();
+                Ok((reader, writer)) if clients.len() < limits.connections => {
                     clients.spawn(connection_loop(reader, writer, cancelled.clone(), limits, handler.clone()));
                 }
                 Ok(connection) => {
@@ -127,6 +156,10 @@ where
 #[cfg(test)]
 #[path = "serving_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "cancellation_tests.rs"]
+mod cancellation_tests;
 
 async fn drain<T: 'static>(tasks: &mut JoinSet<T>, deadline: Duration) {
     if timeout(deadline, async {
@@ -229,7 +262,11 @@ async fn connection_loop<R, W, H, HF>(
                 }
                 result = &mut next => match result {
                     Ok(Some(frame)) => break validate_request(&frame),
-                    Ok(None) | Err(()) => break 'connection,
+                    Ok(None) => break 'connection,
+                    Err(error) => {
+                        error.log();
+                        break 'connection;
+                    }
                 },
             }
         };
@@ -286,23 +323,50 @@ async fn connection_loop<R, W, H, HF>(
     );
 }
 
+enum FrameReadFailure {
+    IdleTimeout,
+    FrameTimeout,
+    Frame(FrameError),
+}
+
+impl FrameReadFailure {
+    fn log(self) {
+        let operation = match self {
+            Self::IdleTimeout => return,
+            Self::FrameTimeout => "incomplete_frame_timeout",
+            Self::Frame(FrameError::MessageTooLarge) => "oversized_frame",
+            Self::Frame(FrameError::UnexpectedEof) => "incomplete_frame",
+            Self::Frame(FrameError::Io(error)) => {
+                tracing::debug!(
+                    operation = "read_failed",
+                    subsystem = "ipc",
+                    error_kind = ?error.kind(),
+                    "IPC connection closed"
+                );
+                return;
+            }
+        };
+        tracing::debug!(operation, subsystem = "ipc", "IPC connection closed");
+    }
+}
+
 async fn read_timed_frame<R: AsyncRead + Unpin>(
     reader: &mut BufReader<R>,
     limits: Limits,
-) -> Result<Option<Vec<u8>>, ()> {
+) -> Result<Option<Vec<u8>>, FrameReadFailure> {
     // fill_buf is cancellation safe and consumes nothing. Only the first byte
     // starts the non-resetting frame deadline; quiet connections get idle time.
     let available = timeout(limits.idle, reader.fill_buf())
         .await
-        .map_err(|_| ())?
-        .map_err(|_| ())?;
+        .map_err(|_| FrameReadFailure::IdleTimeout)?
+        .map_err(|error| FrameReadFailure::Frame(FrameError::Io(error)))?;
     if available.is_empty() {
         return Ok(None);
     }
     timeout(limits.frame, read_frame(reader))
         .await
-        .map_err(|_| ())?
-        .map_err(|_| ())
+        .map_err(|_| FrameReadFailure::FrameTimeout)?
+        .map_err(FrameReadFailure::Frame)
 }
 
 fn response_id(response: &Response) -> u64 {

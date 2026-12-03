@@ -44,7 +44,9 @@ cargo test -p rigctld --test daemon_process
 
 Controlled handlers and bounded duplex streams exercise admission through full
 writes, pipelining/out-of-order replies, duplicate IDs and reuse, stalled output,
-handler failures, cancellation/joining and one-second forced draining. Paused
+handler failures, cancellation/joining and one-second forced draining. Additional
+[cancellation tests](../../crates/rigctld/src/ipc/cancellation_tests.rs) assert
+resource termination before socket cleanup after direct caller cancellation. Paused
 Tokio time makes the 10/300/5/5-second frame/idle/handler/write deadlines
 deterministic. Injected accepts test interrupted retry, fatal error propagation,
 client cancellation before cleanup, and preservation of replacement objects.
@@ -54,7 +56,8 @@ errors, isolate malformed/oversized/unrecoverable-ID clients, accept exactly 1 M
 exercise concurrent persistent/pipelined clients and the production 16-connection
 limit, and signal idle/partial clients with SIGINT/SIGTERM before same-path restart.
 They assert no configuration/state roots are created and no private input/path
-is logged. Blocked handlers/writers and fatal listener failures use the controlled
+is logged. An oversized-frame regression also requires a controlled diagnostic.
+Blocked handlers/writers and fatal listener failures use the controlled
 library seam, not a fake production method or unsafe process fault injection.
 
 ## JSONL framing
@@ -167,12 +170,12 @@ through decoding and JSON rendering.
 Peers use literal JSON frames for independent wire expectations. They neither
 subscribe to events nor implement a method dispatcher. Every socket scenario has
 a five-second coordination deadline, distinct from the new production deadline
-policy. Reliability unit tests additionally inject shorter production deadlines. The daemon's
-production lifecycle still binds only. CLI executable tests still cover its current
+policy. Reliability unit tests additionally inject shorter production deadlines.
+Production daemon serving is covered by the F02 suites above. CLI executable tests still cover its current
 placeholder/usage behavior; operation/unavailable results exercise its reusable
 client/output APIs, not a command that the executable does not implement.
 
-Future work: production dispatch and server deadlines/admission, event
+Future work: CLI integration, event
 subscriptions, actual CLI commands and executable-to-executable integration.
 The client now rejects unsupported versions; no version negotiation is provided.
 
@@ -218,5 +221,5 @@ for manual pipelining intentionally depend on caller deadlines; the complete CLI
 transaction API supplies the five-second bound.
 
 Normal tests never probe the real journal, user configuration, services or hardware.
-Server timeout/drain/admission policies, actual unknown-method dispatch and CLI
-commands remain #26–#28 integration work.
+CLI commands remain F03 (#27) integration work; startup configuration is F04
+(#28), and the completion audit is F05 (#29).

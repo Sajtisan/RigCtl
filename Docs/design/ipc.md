@@ -326,11 +326,10 @@ The protocol v1 wire format documented above is considered finalized enough for 
 
 ## Method documentation to add with dispatch
 
-There are no implemented method entries yet. The names listed above establish the
-planned naming vocabulary; many operation-specific parameter and result schemas
-remain to be specified when their implementations are designed.
-The planned `system.status` result is now specified
-[below](#planned-systemstatus-v1), with implementation pending F02.
+Only `system.status` is implemented; its parameter and result contract is specified
+[below](#planned-systemstatus-v1). Other names listed above establish the planned
+naming vocabulary; their operation-specific parameter and result schemas remain
+to be specified when their implementations are designed.
 
 For each method, add an entry with this structure:
 
@@ -429,8 +428,8 @@ the milestone gate.
 
 The following contracts were selected on 2026-11-30 under
 [decision D016](../development/decisions.md#d016-foundation-completion-boundary-and-integration-contracts).
-F01 library contracts are implemented for issue #25; F02 server and F03 CLI
-integration remain planned. The current implementation-status table
+F01 library contracts and F02 server are implemented; F03 CLI
+integration remains planned. The current implementation-status table
 above remains authoritative for existing code. See the
 [Foundation completion plan](../plans/foundation/README.md) and F01–F05 for
 implementation order, scope and acceptance tests. Event/subscription examples
@@ -594,7 +593,7 @@ four-request admission, frame/idle/handler/write deadlines and shutdown draining
   `IpcConnection::read_validated_request()` exposes this path after JSONL framing.
   Its owner must drop on Close/framing failure and write Reply before continuing.
   Legacy `read_request()` remains a low-level compatible decoder. Neither API
-  installs a method; F02 must reject uninstalled names as `invalid_request`.
+  installs a method; F02 rejects uninstalled names as `invalid_request`.
 - The client admits four requests, registers IDs only after a complete write,
   and counts buffered replies until consumed. Duplicate local IDs and excess sends
   yield `conflict` before writing; receiving an unregistered/consumed ID also

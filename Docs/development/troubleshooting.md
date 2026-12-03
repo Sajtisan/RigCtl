@@ -6,9 +6,9 @@ This guide connects an observable symptom to evidence and an appropriate recover
 step. It should prevent repeated debugging work and provide a consistent place to
 record fixes as more features become usable.
 
-Today it covers building and running the daemon lifecycle skeleton. Request
-dispatch, hardware backends, and configuration startup integration are not
-implemented. An initial [development user service](./systemd.md) is available.
+Today it covers building and running the daemon. Bounded IPC dispatch serves only
+read-only `system.status`; hardware backends and configuration startup integration
+are not implemented. An initial [development user service](./systemd.md) is available.
 Examples of future commands elsewhere in the project documents do not establish working CLI
 features. See the [developer guide](./README.md) for startup and checks.
 
@@ -111,17 +111,16 @@ an existing subscriber means the library host retains control of logging.
 
 ### A client connects but gets no response, or a planned command does nothing useful
 
-**Meaning:** The lifecycle skeleton binds a listener but does not accept or
-dispatch requests. The operating system may complete a connection into the backlog.
+**Meaning:** The daemon serves bounded IPC requests but installs only read-only
+`system.status`; a connection alone does not establish request readiness.
 The current `rigctl` executable prints its name (or a placeholder JSON object
 with `--json`) and rejects other arguments with usage status `2`.
 
 **Check:** Compare the behavior against the implementation-status section of the
 [IPC reference](../design/ipc.md#implementation-status).
 
-**Recovery:** Use the component tests for transport validation. Production command
-handling requires future implementation; changing hardware settings or retrying
-against the same listener will not supply it.
+**Recovery:** Use the component tests for transport validation. CLI command
+integration is F03 (#27); changing hardware settings or retrying will not supply it.
 
 ### A socket remains after SIGKILL or a crash
 

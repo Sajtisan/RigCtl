@@ -167,8 +167,8 @@ architectural decisions, hardware research, troubleshooting, and test coverage.
 
 RigCtl is currently under active development. The initial
 [development user-service guide](./Docs/development/systemd.md) covers building,
-installation, lifecycle management, logs, updates, and removal. The daemon still
-does not dispatch commands; full end-user usage remains future work.
+installation, lifecycle management, logs, updates, and removal. The daemon serves
+read-only `system.status` over IPC; CLI command integration remains future work.
 
 The project is designed so most daemon, IPC, configuration, and error-handling behavior can be tested without physical hardware. Hardware-in-the-loop testing is reserved for behavior that genuinely requires the target devices.
 

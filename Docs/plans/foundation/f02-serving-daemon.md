@@ -1,6 +1,6 @@
 # F02 — Serve bounded IPC requests and implement system.status
 
-**Status:** Implemented in working tree; independent review pending · **Milestone:** v0.1 Foundation
+**Status:** Implemented in working tree; review remediation verified · **Milestone:** v0.1 Foundation
 
 [Completion plan](./README.md) · [Previous](./f01-protocol-and-client.md) · [Next](./f03-working-cli.md)
 
@@ -93,7 +93,42 @@ isolation, concurrent persistent clients, SIGINT/SIGTERM and same-path restart.
 Blocked handlers/writers and fatal accept failures are injected library tests,
 not production-only methods or OS fault injection into the executable.
 
-Workspace tests, build, all-target checks, formatting and strict Clippy pass.
+The original implementation handoff reported workspace tests, build, all-target
+checks, formatting and strict Clippy passing; those results do not verify the
+subsequent cancellation remediation.
 The existing real-journal probe remains ignored; no service/hardware probe is
 claimed. See the implementation handoff for exact command results. CLI (F03),
 configuration loading (F04), and the Foundation completion audit (F05) remain open.
+
+Cancellation of the running application, while its Tokio runtime remains alive
+and driven, now requests asynchronous teardown of owned connection and request
+work before socket cleanup. A lifecycle supervisor retains ownership through
+the bounded drain; controlled destructors and public direct-drop regressions
+verify resource ordering and restart.
+Runtime destruction or a process crash cannot guarantee asynchronous teardown.
+This is lifecycle remediation, not a new feature.
+
+### Remediation verification (2026-12-02)
+
+Against the working tree based on `f71eeaa`:
+
+- `cargo test --workspace --quiet`: 164 passed, one real-journal probe ignored.
+- Cancellation (6), serving (13), lifecycle (16), and daemon-process (13) suites
+  each passed ten repeated runs, including the oversized-frame diagnostic.
+- Workspace all-target checks, build, formatting and strict all-target Clippy pass.
+- Tracked and untracked Rust whitespace checks pass.
+
+The oversized-frame path retains typed failures and emits a controlled diagnostic;
+ordinary idle expiry remains quiet. Test-local task guards abort on unwind and
+successful test paths join their serving work. No live journal, service-manager,
+or hardware validation was performed.
+
+The subsequent scoped-subscriber fix attaches the caller's tracing dispatcher to
+the lifecycle supervisor without changing global subscriber policy. Two public
+integration tests (current-thread and multithread runtimes) failed before that
+fix and pass afterward. Three logging unit tests cover scoped failure diagnostics,
+privacy/error precedence, and subscriber retention after caller cancellation.
+The updated workspace suite passes 169 ordinary tests with one journal probe
+ignored; scoped integration, scoped logging, cancellation, lifecycle, and process
+suites each passed ten consecutive runs. All-target checks, build and strict
+Clippy pass.

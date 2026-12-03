@@ -56,8 +56,8 @@ cargo fmt --all --check
 
 ## Suite map
 
-Inventory updated on 2026-11-30 for issue #25: 136 passing ordinary tests and one
-ignored journal probe. See [Foundation safeguards](./ipc.md#issue-25-foundation-safeguards).
+Inventory updated on 2026-12-02 for issue #26 remediation: 169 passing ordinary
+tests and one ignored journal probe. See [bounded production serving](./ipc.md#bounded-production-serving-f02).
 The issue #11 inventory built on issues #4–#9: lifecycle, errors, paths,
 global/mouse parsing, safe replacement, and logging. Issue #10 adds static and live
 [user-service checks](./systemd.md), not additional Rust tests.
@@ -73,8 +73,8 @@ Issue #11 adds seven ordinary tests and retains all existing scenarios. See the
 | `rigctld/src/ipc/framing.rs` | 6 | Unit tests of private framing behavior | [Protocol and transport](./ipc.md#jsonl-framing) |
 | `rigctld/src/ipc/codec.rs` | 4 | Unit tests of request decoding | [Protocol and transport](./ipc.md#request-decoding) |
 | `rigctld/tests/ipc_server.rs` | 8 | Transport integration tests using real temporary sockets | [Protocol and transport](./ipc.md#unix-socket-transport) |
-| `rigctld/tests/app_lifecycle.rs` | 12 | Library lifecycle integration tests | [Daemon lifecycle](./daemon-lifecycle.md#application-lifecycle) |
-| `rigctld/tests/daemon_process.rs` | 8 | Child-process integration tests | [Daemon lifecycle](./daemon-lifecycle.md#executable-behavior) |
+| `rigctld/tests/app_lifecycle.rs` | 16 | Library lifecycle integration tests | [Daemon lifecycle](./daemon-lifecycle.md#application-lifecycle) |
+| `rigctld/tests/daemon_process.rs` | 13 | Child-process integration tests | [Daemon lifecycle](./daemon-lifecycle.md#executable-behavior) |
 | `rigctl-ipc/tests/errors.rs` | 4 | Error wire contracts, stable vocabulary, optional details and forward compatibility | [Error tests](./errors.md) |
 | `rigctl/src/client.rs` | 11 | Client framing, error boundary, injected deadlines, cancellation and partial I/O tests | [Error tests](./errors.md) |
 | `rigctl/tests/errors.rs` | 7 | Mapping, rendering, stream, exit and CLI process tests | [Error tests](./errors.md) |
@@ -85,9 +85,12 @@ Issue #11 adds seven ordinary tests and retains all existing scenarios. See the
 | `rigctld/tests/config.rs` | 13 | Strict global/mouse schema parsing and read-only loaders | [Configuration](./config.md) |
 | `rigctld/src/persistence.rs` | 4 | Controlled failure injection, ordering, cleanup, temporary names, safe errors | [Configuration](./config.md#safe-replacement-issue-8) |
 | `rigctld/tests/persistence.rs` | 6 | Complete replacement, validation boundaries, permissions, symlinks/hardlinks, real filesystem failures | [Configuration](./config.md#safe-replacement-issue-8) |
-| `rigctld/src/logging.rs` | 9 (+1 ignored) | Isolated subscribers, injected journal failure, lifecycle fields/secrets/errors, child global install; separate real-journal probe | [Logging](./logging.md) |
+| `rigctld/src/logging.rs` | 12 (+1 ignored) | Isolated and task-scoped subscribers, lifecycle fields/secrets/errors and cancellation, child global install; separate real-journal probe | [Logging](./logging.md) |
 | `rigctl/tests/ipc_client.rs` | 13 | Public client against controlled Unix peers: IDs, events, unavailable endpoints, malformed frames, oversized sends | [Client contracts](./ipc.md#client-contracts) |
-| **Total** | **136 (+1 ignored)** | | |
+| `rigctld/src/ipc/serving_tests.rs` | 13 | Bounded serving, deadlines and owned-task scenarios | [Bounded serving](./ipc.md#bounded-production-serving-f02) |
+| `rigctld/src/ipc/cancellation_tests.rs` | 6 | Direct cancellation and resource ordering before socket cleanup | [Daemon lifecycle](./daemon-lifecycle.md#application-lifecycle) |
+| `rigctld/tests/scoped_lifecycle_logging.rs` | 2 | Public lifecycle diagnostics with task-scoped subscribers on both runtime types | [Daemon lifecycle](./daemon-lifecycle.md#application-lifecycle) |
+| **Total** | **169 (+1 ignored)** | | |
 
 Cargo also reports successful targets with zero unit tests or documentation tests;
 these are not additional coverage. The two codec rows describe separate modules
@@ -100,12 +103,12 @@ decoder tests exercise in-memory input. Transport tests drive `IpcServer` direct
 and supply their own request handling. Lifecycle tests own an `Application`, and
 process tests execute the actual `rigctld` binary built by Cargo.
 
-The production daemon skeleton binds a listener but does not accept or dispatch
-requests. A passing transport test is therefore not an end-to-end CLI command
-test. Strings such as `mouse.dpi.get` in fixtures do not cause hardware access.
+The production daemon accepts bounded requests and dispatches read-only
+`system.status`. A passing transport test is not an end-to-end CLI command test.
+Strings such as `mouse.dpi.get` in fixtures do not cause hardware access.
 
-Current coverage gaps include real command-to-daemon execution, request dispatch and version-error
-responses, event subscriptions, keyboard/audio schema parsing, state persistence, and hardware
+Current coverage gaps include real CLI command-to-daemon execution, event
+subscriptions, keyboard/audio schema parsing, state persistence, and hardware
 backends. Service journal association and live lifecycle checks are recorded
 separately in the [service inventory](./systemd.md); automatic startup at a real
 login/logout remains a session-test gap. See also the direct

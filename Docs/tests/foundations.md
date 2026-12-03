@@ -26,11 +26,13 @@ No applicable `AGENTS.md` files were found in the checkout or ancestor directori
 | Hardware-in-the-loop separate | Hardware research/procedures separate; real-journal probe ignored and service checks manual | Separation retained; no hardware test target invented before a device implementation |
 | Diagnostic test failures | Existing typed errors, lifecycle/process assertions and five-second lifecycle/process waits | Named socket deadlines, non-detached futures, guarded child timeout/early-exit output and shared process cleanup |
 
-Protocol-version rejection, subscriptions, request dispatch, real command execution,
+At the issue #11 baseline, protocol-version rejection, subscriptions, request dispatch, real command execution,
 state persistence, and subsystem isolation behind implemented hardware interfaces
-remain future production work. The existing version test asserts the wire constant,
+remained future production work. That baseline's version test asserts the wire constant,
 not negotiation or rejection. Completing this foundation does not make the product
-operational. No new production defect was confirmed by these tests.
+operational. No new production defect was confirmed by those tests. F01/F02 have
+since added protocol validation and bounded production dispatch; see the
+[current IPC inventory](./ipc.md).
 
 ## Helpers and fixtures
 

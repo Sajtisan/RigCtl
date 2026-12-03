@@ -1,6 +1,6 @@
 # F01 — Finalize Foundation IPC contracts and bound client communication
 
-**Status:** Implemented in working tree for issue #25; integration pending F02/F03 · **Milestone:** v0.1 Foundation
+**Status:** Implemented for issue #25; F02 daemon integration implemented, F03 CLI integration pending · **Milestone:** v0.1 Foundation
 
 [Completion plan](./README.md) · [Next: serving daemon](./f02-serving-daemon.md)
 
@@ -79,6 +79,7 @@ without reopening timeout, queue, status-shape or malformed-envelope decisions.
 
 See the [IPC implementation notes](../../design/ipc.md#issue-25-library-contracts)
 and [test inventory](../../tests/ipc.md#issue-25-foundation-safeguards).
-The daemon still binds without serving; the CLI remains a placeholder. This
-package supplies reusable validation, types and client policies only. F02 owns
-unknown-method dispatch, server admission/deadlines and enforcing close outcomes.
+At the F01 handoff the daemon still bound without serving. F02 now supplies
+unknown-method dispatch, server admission/deadlines and enforcement of close
+outcomes. The CLI remains a placeholder pending F03. F01 itself supplies reusable
+validation, types and client policies only.
