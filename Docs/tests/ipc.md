@@ -197,7 +197,7 @@ cargo test -p rigctld --test cli_process --locked
 | Suite | Count | Independently exercised behavior |
 | --- | --- | --- |
 | [cli.rs](../../crates/rigctl/src/cli.rs), `cargo test -p rigctl --bin rigctl --locked` | 5 | Clap definition `debug_assert`; local version JSON and usage separation; help/version stay text under `--json`; stdout/stderr write failures exit 1 for help and verbose paths; control characters in peer text cannot inject terminal escapes |
-| [cli_process.rs](../../crates/rigctl/tests/cli_process.rs), `cargo test -p rigctl --test cli_process --locked` | 9 | Real executable processes over a fake peer: help/version without a runtime directory and with non-UTF-8 arguments; usage classification for missing/unknown/duplicate/attached/extra arguments with JSON detection limited to an exact `--json` before `--`; JSON passthrough of additive and unknown states; degraded configuration still exits 0 and renders its controlled error; unknown error codes, malformed/mismatched/unsupported frames, disconnect (3) and stall (1) keep the last JSON error line while verbose adds only safe stderr lines; public `permission_denied`/`timeout`/`invalid_request` details preserved; missing/refused daemon leaves no socket and never leaks the temp path; inotify observes no config/profile open; PATH traps prove no daemon/service invocation |
+| [cli_process.rs](../../crates/rigctl/tests/cli_process.rs), `cargo test -p rigctl --test cli_process --locked` | 10 | Real executable processes over a fake peer: help/version without a runtime directory and with non-UTF-8 arguments; usage classification for missing/unknown/duplicate/attached/extra arguments with JSON detection limited to an exact `--json` before `--`; JSON passthrough of additive and unknown states; human rendering of every public configuration state; degraded configuration still exits 0 and renders its controlled error; unknown error codes, malformed/mismatched/unsupported frames, disconnect (3) and stall (1) keep the last JSON error line while verbose adds only safe stderr lines; public `permission_denied`/`timeout`/`invalid_request` details preserved; missing/refused daemon leaves no socket and never leaks the temp path; inotify observes no config/profile open; PATH traps prove no daemon/service invocation |
 | [rigctld cli_process.rs](../../crates/rigctld/tests/cli_process.rs), `cargo test -p rigctld --test cli_process --locked` | 1 | Both real executables on one socket in isolated XDG paths: four JSON/verbose flag orders equal the result object minus the envelope, human output shows every subsystem, no config/state roots are created, SIGTERM shuts down and removes the socket, and a same-path restart serves again |
 
 **Limits:** The inotify observer proves access behavior for its fixture paths, not
@@ -250,5 +250,5 @@ for manual pipelining intentionally depend on caller deadlines; the complete CLI
 transaction API supplies the five-second bound.
 
 Normal tests never probe the real journal, user configuration, services or hardware.
-CLI commands are implemented and verified by F03 (#27); startup configuration is F04
-(#28), and the completion audit is F05 (#29).
+CLI commands are implemented and verified by F03 (#27); the read-only startup
+configuration snapshot is F04 (#28), and the completion audit is F05 (#29).

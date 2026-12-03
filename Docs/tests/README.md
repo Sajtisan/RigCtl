@@ -59,8 +59,12 @@ cargo fmt --all --check
 
 ## Suite map
 
-Inventory updated on 2026-12-03 for issue #27 / F03: 184 passing ordinary tests
-and one ignored journal probe. See [initial CLI](./ipc.md#issue-27-initial-cli).
+Inventory updated on 2026-12-03 for issue #28 / F04: 202 passing ordinary tests
+and one ignored journal probe. See
+[startup loading](./config.md#startup-loading-issue-28) and
+[startup process evidence](./daemon-lifecycle.md#startup-process-evidence-issue-28).
+The same date's issue #27 / F03 update recorded 184 passing ordinary tests and the
+same ignored probe; see [initial CLI](./ipc.md#issue-27-initial-cli).
 The 2026-12-02 issue #26 remediation recorded 169 passing ordinary tests and the
 same ignored probe; see [bounded production serving](./ipc.md#bounded-production-serving-f02).
 The issue #11 inventory built on issues #4–#9: lifecycle, errors, paths,
@@ -83,7 +87,7 @@ Issue #11 adds seven ordinary tests and retains all existing scenarios. See the
 | `rigctl-ipc/tests/errors.rs` | 4 | Error wire contracts, stable vocabulary, optional details and forward compatibility | [Error tests](./errors.md) |
 | `rigctl/src/client.rs` | 11 | Client framing, error boundary, injected deadlines, cancellation and partial I/O tests | [Error tests](./errors.md) |
 | `rigctl/src/cli.rs` | 5 | Executable-only parsing, local help/version separation, usage classification, write-failure exits and control-character escaping | [Initial CLI](./ipc.md#issue-27-initial-cli) |
-| `rigctl/tests/cli_process.rs` | 9 | Real CLI processes: help/version without a runtime directory, flag and non-UTF-8 usage, JSON passthrough, degraded/unknown rendering, sanitized failures, unavailable-daemon exits, and no config/profile/daemon side effects | [Initial CLI](./ipc.md#issue-27-initial-cli) |
+| `rigctl/tests/cli_process.rs` | 10 | Real CLI processes: help/version without a runtime directory, flag and non-UTF-8 usage, JSON passthrough, human state rendering, degraded/unknown rendering, sanitized failures, unavailable-daemon exits, and no config/profile/daemon side effects | [Initial CLI](./ipc.md#issue-27-initial-cli) |
 | `rigctld/tests/cli_process.rs` | 1 | Real CLI and daemon executables over one socket: JSON/human/verbose status, safe output, SIGTERM cleanup and same-path restart | [Initial CLI](./ipc.md#issue-27-initial-cli) |
 | `rigctl/tests/errors.rs` | 7 | Mapping, rendering, stream, exit and CLI process tests | [Error tests](./errors.md) |
 | `rigctld/src/ipc/codec.rs` error boundary module | 3 | Typed failure mapping and JSONL error writing | [Error tests](./errors.md) |
@@ -93,12 +97,14 @@ Issue #11 adds seven ordinary tests and retains all existing scenarios. See the
 | `rigctld/tests/config.rs` | 13 | Strict global/mouse schema parsing and read-only loaders | [Configuration](./config.md) |
 | `rigctld/src/persistence.rs` | 4 | Controlled failure injection, ordering, cleanup, temporary names, safe errors | [Configuration](./config.md#safe-replacement-issue-8) |
 | `rigctld/tests/persistence.rs` | 6 | Complete replacement, validation boundaries, permissions, symlinks/hardlinks, real filesystem failures | [Configuration](./config.md#safe-replacement-issue-8) |
-| `rigctld/src/logging.rs` | 12 (+1 ignored) | Isolated and task-scoped subscribers, lifecycle fields/secrets/errors and cancellation, child global install; separate real-journal probe | [Logging](./logging.md) |
+| `rigctld/tests/startup.rs` | 13 | Startup loading classification: absence/defaults, loaded references, mouse-reference degradation with retained snapshot, malformed/UTF-8/size/nonregular/symlink/unresolvable cases, injected IO failures | [Startup loading](./config.md#startup-loading-issue-28) |
+| `rigctld/tests/startup_process.rs` | 3 | Real daemon processes: snapshot immutability across edits, contents/inode/mode/mtime preservation across status and clean restart, inotify-observed deferred namespaces | [Startup process evidence](./daemon-lifecycle.md#startup-process-evidence-issue-28) |
+| `rigctld/src/logging.rs` | 13 (+1 ignored) | Isolated and task-scoped subscribers, lifecycle fields/secrets/errors and cancellation, startup configuration outcome events, child global install; separate real-journal probe | [Logging](./logging.md) |
 | `rigctl/tests/ipc_client.rs` | 13 | Public client against controlled Unix peers: IDs, events, unavailable endpoints, malformed frames, oversized sends | [Client contracts](./ipc.md#client-contracts) |
 | `rigctld/src/ipc/serving_tests.rs` | 13 | Bounded serving, deadlines and owned-task scenarios | [Bounded serving](./ipc.md#bounded-production-serving-f02) |
 | `rigctld/src/ipc/cancellation_tests.rs` | 6 | Direct cancellation and resource ordering before socket cleanup | [Daemon lifecycle](./daemon-lifecycle.md#application-lifecycle) |
 | `rigctld/tests/scoped_lifecycle_logging.rs` | 2 | Public lifecycle diagnostics with task-scoped subscribers on both runtime types | [Daemon lifecycle](./daemon-lifecycle.md#application-lifecycle) |
-| **Total** | **184 (+1 ignored)** | | |
+| **Total** | **202 (+1 ignored)** | | |
 
 Cargo also reports successful targets with zero unit tests or documentation tests;
 these are not additional coverage. The two codec rows describe separate modules
@@ -111,11 +117,14 @@ decoder tests exercise in-memory input. Transport tests drive `IpcServer` direct
 and supply their own request handling. Lifecycle tests own an `Application`, and
 process tests execute the actual `rigctld` binary built by Cargo.
 
-The production daemon accepts bounded requests and dispatches read-only
-`system.status`. A passing transport test is not an end-to-end CLI command test.
+The production daemon accepts bounded requests, dispatches read-only
+`system.status`, and loads one read-only startup configuration snapshot. A passing
+transport test is not the end-to-end CLI command test; see the
+[initial CLI inventory](./ipc.md#issue-27-initial-cli), which covers the real
+executable-to-executable exchange.
 Strings such as `mouse.dpi.get` in fixtures do not cause hardware access.
 
-Current coverage gaps include real CLI command-to-daemon execution, event
+Current coverage gaps include event
 subscriptions, keyboard/audio schema parsing, state persistence, and hardware
 backends. Service journal association and live lifecycle checks are recorded
 separately in the [service inventory](./systemd.md); automatic startup at a real

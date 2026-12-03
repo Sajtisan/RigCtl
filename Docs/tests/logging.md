@@ -15,7 +15,7 @@ cargo test -p rigctld --test daemon_process --locked
 
 **Source:** [logging.rs](../../crates/rigctld/src/logging.rs)
 
-Twelve ordinary unit tests inject journal setup failure and capture the production
+Thirteen ordinary unit tests inject journal setup failure and capture the production
 subscriber's formatted output, including named event fields. They do not replace
 the test runner's global subscriber. The global-installation test launches its own
 test executable as a child invocation; the child injects journal failure
@@ -37,6 +37,7 @@ captures as the daemon process suite; timeout diagnostics include both streams.
 | `scoped_subscriber_receives_shutdown_failure_without_private_data` | Task-scoped subscriber receives controlled shutdown failure while original error and socket cleanup remain intact |
 | `scoped_subscriber_receives_cleanup_failure_and_preserves_primary_error` | Task-scoped subscriber receives shutdown and cleanup failures without leaking private data or changing error precedence |
 | `scoped_subscriber_survives_caller_cancellation_through_cleanup` | Subscriber remains attached to the lifecycle supervisor after the caller is aborted; shutdown completion and socket cleanup remain observable |
+| `startup_configuration_events_report_outcome_without_documents_or_paths` | Full path injection through `start_with_paths`: absent/loaded/degraded outcomes emit one structured event each, degraded carries only a controlled error code, and no path, document contents or field value is echoed |
 
 The two [public scoped lifecycle tests](../../crates/rigctld/tests/scoped_lifecycle_logging.rs)
 wrap lifecycle futures with task-scoped subscribers on current-thread and

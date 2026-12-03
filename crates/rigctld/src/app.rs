@@ -1,5 +1,6 @@
-//! Daemon lifecycle. Unimplemented foundation and subsystem stages are explicit
-//! integration points; they do not read configuration or touch hardware yet.
+//! Daemon lifecycle. Configuration is loaded read-only into one startup
+//! snapshot. Persistent state and subsystem stages are explicit integration
+//! points; they do not touch hardware yet.
 
 use std::{future::Future, io, path::Path};
 
@@ -9,27 +10,56 @@ use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::oneshot;
 use tracing::instrument::WithSubscriber;
 
-use crate::ipc::IpcServer;
+use crate::{
+    ipc::IpcServer,
+    paths::RigCtlPaths,
+    startup::{self, StartupConfiguration},
+};
 
 pub struct Application {
     ipc_server: IpcServer,
     started: tokio::time::Instant,
+    configuration: StartupConfiguration,
 }
 
 impl Application {
-    /// Start using the session's standard XDG runtime directory.
+    /// Start using the session's standard XDG environment: the standard
+    /// runtime directory and a configuration snapshot loaded from it.
     pub fn start_defaults() -> io::Result<Self> {
-        Self::start_with(IpcServer::bind_defaults)
+        // The startup timestamp precedes loading, so reported uptime includes
+        // the configuration read as the IPC uptime contract requires.
+        let started = tokio::time::Instant::now();
+        let paths = RigCtlPaths::from_environment();
+        Self::start_with(started, IpcServer::bind_defaults, load_logged(&paths))
     }
 
     /// `runtime_dir` is the RigCtl directory itself, not its XDG parent.
     /// An active Tokio runtime is required to bind the listener.
+    /// This runtime-only constructor never reads configuration, state or
+    /// HOME; status reports `not_loaded`.
     pub fn start(runtime_dir: impl AsRef<Path>) -> io::Result<Self> {
-        Self::start_with(|| IpcServer::bind(runtime_dir))
+        Self::start_with(
+            tokio::time::Instant::now(),
+            || IpcServer::bind(runtime_dir),
+            StartupConfiguration::NotLoaded,
+        )
     }
 
-    fn start_with(bind: impl FnOnce() -> io::Result<IpcServer>) -> io::Result<Self> {
+    /// The same injected paths select the listener runtime and the
+    /// configuration; no process environment is read.
+    pub fn start_with_paths(paths: &RigCtlPaths) -> io::Result<Self> {
         let started = tokio::time::Instant::now();
+        let runtime_dir = paths
+            .runtime_dir()
+            .map_err(|error| io::Error::other(error.message))?;
+        Self::start_with(started, || IpcServer::bind(runtime_dir), load_logged(paths))
+    }
+
+    fn start_with(
+        started: tokio::time::Instant,
+        bind: impl FnOnce() -> io::Result<IpcServer>,
+        configuration: StartupConfiguration,
+    ) -> io::Result<Self> {
         initialize_stages();
         let ipc_server = bind().map_err(startup_error)?;
         tracing::info!(
@@ -41,6 +71,7 @@ impl Application {
         Ok(Self {
             ipc_server,
             started,
+            configuration,
         })
     }
 
@@ -62,10 +93,13 @@ impl Application {
 
     async fn run_owned(self, shutdown: oneshot::Receiver<io::Result<()>>) -> io::Result<()> {
         // Closing the caller's sender is cancellation, not a lifecycle failure.
-        let shutdown_result = crate::ipc::serving::serve(&self.ipc_server, self.started, async {
-            shutdown.await.unwrap_or(Ok(()))
-        })
-        .await;
+        // Status publishes this snapshot view; no query reopens a file.
+        let configuration = self.configuration.status();
+        let shutdown_result =
+            crate::ipc::serving::serve(&self.ipc_server, self.started, configuration, async {
+                shutdown.await.unwrap_or(Ok(()))
+            })
+            .await;
         tracing::info!(
             operation = "shutdown",
             subsystem = "daemon",
@@ -160,10 +194,9 @@ fn initialize_stages() {
     tracing::debug!(
         operation = "initialize_stages",
         subsystem = "daemon",
-        "Configuration, state, and hardware startup stages remain placeholders"
+        "State and hardware startup stages remain placeholders"
     );
     initialize_application();
-    load_configuration();
     restore_persistent_state();
     initialize_mouse();
     initialize_keyboard();
@@ -171,13 +204,60 @@ fn initialize_stages() {
 }
 
 // These stages are deliberately no-ops until their respective issues supply
-// fallible initialization and resources owned by Application.
+// fallible initialization and resources owned by Application. Configuration
+// loading is real and owned by the constructors through `load_logged`.
 fn initialize_application() {}
-fn load_configuration() {}
 fn restore_persistent_state() {}
 fn initialize_mouse() {}
 fn initialize_keyboard() {}
 fn initialize_audio() {}
+
+/// Load and log the startup configuration snapshot. The structured event
+/// records only the outcome, the failing document and a controlled error
+/// code, never document contents or private paths.
+fn load_logged(paths: &RigCtlPaths) -> StartupConfiguration {
+    let configuration = startup::load_configuration(paths);
+    match &configuration {
+        StartupConfiguration::NotLoaded => tracing::info!(
+            operation = "load_configuration",
+            subsystem = "configuration",
+            outcome = "not_loaded",
+            "Startup configuration not loaded by this constructor"
+        ),
+        StartupConfiguration::Defaults => tracing::info!(
+            operation = "load_configuration",
+            subsystem = "configuration",
+            outcome = "defaults",
+            "Global configuration absent; documented in-memory defaults apply"
+        ),
+        StartupConfiguration::Loaded(_) => tracing::info!(
+            operation = "load_configuration",
+            subsystem = "configuration",
+            outcome = "loaded",
+            "Global configuration loaded; configured references validated"
+        ),
+        StartupConfiguration::Degraded { error, .. } => {
+            // The failing document is the source category: a controlled name,
+            // never a path or document content. Base failures carry no
+            // details and report the configuration itself.
+            let document = error
+                .details
+                .as_ref()
+                .and_then(|details| details.get("document"))
+                .and_then(|document| document.as_str())
+                .unwrap_or("configuration");
+            tracing::warn!(
+                operation = "load_configuration",
+                subsystem = "configuration",
+                outcome = "degraded",
+                document = document,
+                error_code = %error.code,
+                "Startup configuration degraded; the daemon remains queryable"
+            );
+        }
+    }
+    configuration
+}
 
 fn startup_error(error: io::Error) -> io::Error {
     log_failure("bind", "ipc", &error);

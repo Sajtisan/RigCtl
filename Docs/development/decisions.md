@@ -70,10 +70,11 @@ Later entries identify their own scope.
 | [D013](#d013-nonfatal-journal-integration-with-stderr-diagnostics) | Nonfatal journal integration with stderr diagnostics | Accepted |
 | [D014](#d014-minimal-development-user-service) | Minimal development user service | Accepted |
 | [D015](#d015-test-owned-peers-and-focused-support-modules) | Test-owned peers and focused support modules | Accepted |
-| [D016](#d016-foundation-completion-boundary-and-integration-contracts) | Foundation completion boundary and integration contracts | Accepted plan; F01 libraries implemented under D017, integration pending |
+| [D016](#d016-foundation-completion-boundary-and-integration-contracts) | Foundation completion boundary and integration contracts | Accepted plan; F01–F04 implemented under D017–D020, completion evidence F05 pending |
 | [D017](#d017-foundation-ipc-library-safeguards) | Foundation IPC library safeguards | Accepted; implemented in working tree |
 | [D018](#d018-cancellation-safe-daemon-lifecycle-supervision) | Cancellation-safe daemon lifecycle supervision | Accepted; implemented and automatically verified in working tree |
 | [D019](#d019-initial-cli-and-workspace-process-evidence) | Initial CLI and workspace process evidence | Accepted; implemented and automatically verified in working tree |
+| [D020](#d020-read-only-startup-configuration-snapshot) | Read-only startup configuration snapshot | Accepted; implemented and automatically verified in working tree |
 
 ## D001 Library-owned lifecycle
 
@@ -743,12 +744,71 @@ boundaries; they do not claim universal syscall tracing.
 [real-pair test](../../crates/rigctld/tests/cli_process.rs),
 [F03 requirements](../plans/foundation/f03-working-cli.md).
 
+## D020 Read-only startup configuration snapshot
+
+**Recorded:** 2026-12-03 · **Status:** Accepted; implemented and automatically verified in working tree · **Scope:** Issue #28 / F04
+
+**Decision:** The startup outcome is a closed sum type, `StartupConfiguration`,
+whose variants mirror the public status states: `NotLoaded`, `Defaults`,
+`Loaded(Config)` and `Degraded { config, error }`. `Application` owns exactly one
+immutable instance built before the listener accepts requests; every
+`system.status` reply publishes a view derived from it by exhaustive match, and
+no query reopens a file. Restart observes edits.
+
+Constructor ownership is explicit. Production uses `start_defaults`, which
+resolves `RigCtlPaths::from_environment()` and loads; `start_with_paths` is the
+fully injected equivalent for tests. The runtime-only `start(runtime_dir)`
+constructor never reads HOME, config or state and reports `NotLoaded`, so
+existing runtime-only tests cannot implicitly touch developer files. The
+production binary reaches only the loading constructors.
+
+A typed outcome, not string matching or an `exists()` precheck, classifies
+results. Only a genuine `NotFound` opening the resolved global path means absent
+configuration and yields in-memory `defaults` with populated `not_configured`
+references (`name: null`). After a `NotFound` open, entry metadata inspection
+distinguishes a dangling final symlink, which is degraded, from genuine absence.
+Every other failure — unresolvable base, permission, read, invalid UTF-8, TOML,
+schema, nonregular referent, oversized document — yields `degraded` with the
+existing controlled public error codes and details; no new error codes are
+introduced. When the global document itself is unusable, `profile_references`
+is `null` because the configured names are unknowable, not `not_configured`.
+
+Startup document reads are bounded to 1 MiB per global or mouse document,
+excluding no bytes; exactly at the limit the document continues to parsing and
+one byte over is a controlled document failure. This limit is equal to the IPC
+frame limit but is a separate startup boundary. Opens are non-blocking so a FIFO
+or special file cannot hang startup; the opened referent must be a regular
+file, checked after open, so symlinks to regular files work. This is input
+validation, not a defense against hostile concurrent directory replacement.
+
+Only the configured mouse reference is read, and only structurally: a validated
+profile is `structurally_valid`, never applied or device-verified. A
+missing/invalid/unreadable mouse reference marks that reference `invalid`,
+degrades configuration while retaining the parsed global snapshot, and never
+substitutes another profile. Document failures on the referenced profile report
+`invalid_profile`, keeping the existing permission and timeout codes. Keyboard
+and audio references stay deferred names whose documents are never opened, even
+if deliberately malformed.
+
+A narrow document-IO seam, following the D015 persistence pattern, lets tests
+inject deterministic open and entry failures without filesystem permission
+assumptions. One structured startup event logs the source document, the outcome
+and a controlled error code, never document contents or private paths. No reload,
+watch, mutation or state-writing behavior is introduced; the existing explicit
+library reads keep their absent-file failures.
+
+**References:** [startup loader](../../crates/rigctld/src/startup.rs),
+[application ownership](../../crates/rigctld/src/app.rs),
+[status publication](../../crates/rigctld/src/ipc/serving.rs),
+[F04 plan](../plans/foundation/f04-startup-configuration.md).
+
 ## Open questions and deferred work
 
 Foundation dispatch, status fields and resource/error policy are selected in
 D016/F01–F02. F01 library safeguards/types are implemented under D017; production
 daemon serving is implemented by F02 and the initial CLI by F03 in the working tree.
-Startup configuration and the completion audit remain pending. Event subscriptions stay with the first
+Startup configuration is implemented by F04 and D020; only the completion
+audit remains pending. Event subscriptions stay with the first
 real producer rather than being implied by a status handler.
 
 These are not accepted decisions:
