@@ -9,9 +9,9 @@ use std::{
 };
 
 use rigctl_ipc::{
-    ConfigurationState, ConfigurationStatus, DaemonStatus, ErrorResponse, PROTOCOL_VERSION,
-    Request, Response, RigCtlError, SubsystemState, SubsystemStatus, SubsystemsStatus,
-    SuccessResponse, SystemStatus, error_codes,
+    ConfigurationStatus, DaemonStatus, ErrorResponse, PROTOCOL_VERSION, Request, Response,
+    RigCtlError, SubsystemState, SubsystemStatus, SubsystemsStatus, SuccessResponse, SystemStatus,
+    error_codes,
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncRead, AsyncWrite, BufReader},
@@ -54,16 +54,19 @@ impl Default for Limits {
     }
 }
 
-pub(crate) async fn serve<F>(server: &IpcServer, started: Instant, shutdown: F) -> io::Result<()>
+pub(crate) async fn serve<F>(
+    server: &IpcServer,
+    started: Instant,
+    configuration: ConfigurationStatus,
+    shutdown: F,
+) -> io::Result<()>
 where
     F: Future<Output = io::Result<()>>,
 {
-    serve_with(
-        server,
-        shutdown,
-        Limits::default(),
-        move |request| async move { dispatch(request, started) },
-    )
+    serve_with(server, shutdown, Limits::default(), move |request| {
+        let configuration = configuration.clone();
+        async move { dispatch(request, started, configuration) }
+    })
     .await
 }
 
@@ -380,7 +383,7 @@ fn error_response(id: u64, code: &'static str, message: &'static str) -> Respons
     Response::Error(ErrorResponse::new(id, RigCtlError::new(code, message)))
 }
 
-fn dispatch(request: Request, started: Instant) -> Response {
+fn dispatch(request: Request, started: Instant, configuration: ConfigurationStatus) -> Response {
     if request.method != "system.status" {
         return error_response(
             request.id,
@@ -394,11 +397,7 @@ fn dispatch(request: Request, started: Instant) -> Response {
             protocol_version: PROTOCOL_VERSION,
             uptime_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
         },
-        configuration: ConfigurationStatus {
-            state: ConfigurationState::NotLoaded,
-            error: None,
-            profile_references: None,
-        },
+        configuration,
         subsystems: SubsystemsStatus {
             mouse: SubsystemStatus {
                 state: SubsystemState::NotImplemented,

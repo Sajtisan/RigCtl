@@ -94,7 +94,14 @@ fn assert_status(output: &Output, temp: &TempDir, verbose: bool) {
         value,
         json!({
             "daemon": {"version": env!("CARGO_PKG_VERSION"), "protocol_version": 1, "uptime_ms": 0},
-            "configuration": {"state": "not_loaded", "error": null, "profile_references": null},
+            "configuration": {
+                "state": "defaults", "error": null,
+                "profile_references": {
+                    "mouse": {"name": null, "state": "not_configured"},
+                    "keyboard": {"name": null, "state": "not_configured"},
+                    "audio": {"name": null, "state": "not_configured"}
+                }
+            },
             "subsystems": {
                 "mouse": {"state": "not_implemented"},
                 "keyboard": {"state": "disabled_pending_research"},
@@ -143,7 +150,7 @@ fn actual_cli_queries_daemon_and_survives_same_path_restart() {
         "Daemon:",
         "Protocol: 1",
         "Uptime:",
-        "Configuration: not_loaded",
+        "Configuration: defaults",
         "Mouse: not_implemented",
         "Keyboard: disabled_pending_research",
         "Audio EQ: not_implemented",

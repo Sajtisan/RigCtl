@@ -1,4 +1,5 @@
 use super::*;
+use rigctl_ipc::{ConfigurationState, ProfileReference, ProfileReferenceState, ProfileReferences};
 use std::{
     future::pending,
     sync::atomic::{AtomicUsize, Ordering},
@@ -97,6 +98,28 @@ fn request(id: u64) -> Request {
     serde_json::from_slice(&frame(id)).unwrap()
 }
 
+/// A populated snapshot proving dispatch publishes it verbatim.
+fn configuration() -> ConfigurationStatus {
+    ConfigurationStatus {
+        state: ConfigurationState::Loaded,
+        error: None,
+        profile_references: Some(ProfileReferences {
+            mouse: ProfileReference {
+                name: Some("gaming".to_owned()),
+                state: ProfileReferenceState::StructurallyValid,
+            },
+            keyboard: ProfileReference {
+                name: None,
+                state: ProfileReferenceState::NotConfigured,
+            },
+            audio: ProfileReference {
+                name: Some("music".to_owned()),
+                state: ProfileReferenceState::Deferred,
+            },
+        }),
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn owned_task_aborts_after_timeout() {
     let (started, ready) = oneshot::channel();
@@ -121,7 +144,7 @@ async fn owned_task_aborts_after_timeout() {
 async fn status_is_exact_read_only_snapshot_with_monotonic_uptime() {
     let started = Instant::now();
     advance(Duration::from_millis(123)).await;
-    let response = dispatch(request(0), started);
+    let response = dispatch(request(0), started, configuration());
     let Response::Success(response) = response else {
         panic!("expected success")
     };
@@ -129,7 +152,14 @@ async fn status_is_exact_read_only_snapshot_with_monotonic_uptime() {
         response.result,
         serde_json::json!({
             "daemon": {"version":env!("CARGO_PKG_VERSION"), "protocol_version":1, "uptime_ms":123},
-            "configuration":{"state":"not_loaded","error":null,"profile_references":null},
+            "configuration":{
+                "state":"loaded","error":null,
+                "profile_references":{
+                    "mouse":{"name":"gaming","state":"structurally_valid"},
+                    "keyboard":{"name":null,"state":"not_configured"},
+                    "audio":{"name":"music","state":"deferred"}
+                }
+            },
             "subsystems":{
                 "mouse":{"state":"not_implemented"},
                 "keyboard":{"state":"disabled_pending_research"},
@@ -158,7 +188,7 @@ async fn pipeline_completes_out_of_order_and_id_can_be_reused_after_write() {
                 if request.id == 1 {
                     gate.notified().await;
                 }
-                dispatch(request, started)
+                dispatch(request, started, configuration())
             }
         }
     });
@@ -198,10 +228,9 @@ async fn fifth_request_and_duplicate_close_without_extra_handler_or_response() {
 #[tokio::test(start_paused = true)]
 async fn frame_progress_never_restarts_deadline_and_idle_expires() {
     let started = Instant::now();
-    let mut client = Client::new(
-        4096,
-        move |request| async move { dispatch(request, started) },
-    );
+    let mut client = Client::new(4096, move |request| async move {
+        dispatch(request, started, configuration())
+    });
     client.writer.write_all(b"{").await.unwrap();
     tokio::task::yield_now().await;
     advance(Duration::from_secs(9)).await;
@@ -211,10 +240,9 @@ async fn frame_progress_never_restarts_deadline_and_idle_expires() {
     advance(Duration::from_secs(1)).await;
     client.closed().await;
 
-    let client = Client::new(
-        4096,
-        move |request| async move { dispatch(request, started) },
-    );
+    let client = Client::new(4096, move |request| async move {
+        dispatch(request, started, configuration())
+    });
     tokio::task::yield_now().await;
     advance(Duration::from_secs(299)).await;
     assert!(!client.task.0.is_finished());
@@ -233,7 +261,7 @@ async fn handler_timeout_is_correlated_and_connection_remains_usable() {
                 admitted.send(()).unwrap();
                 pending::<()>().await;
             }
-            dispatch(request, started)
+            dispatch(request, started, configuration())
         }
     });
     client.send(1).await;
@@ -346,7 +374,7 @@ async fn connection_limit_rejects_excess_and_recovers_after_release() {
                 connections: 1,
                 ..Limits::default()
             },
-            move |request| async move { dispatch(request, started) },
+            move |request| async move { dispatch(request, started, configuration()) },
         )
         .await;
         server.shutdown().unwrap();
@@ -515,7 +543,7 @@ async fn handler_failure_preserves_identity_and_later_requests() {
     let started = Instant::now();
     let mut client = Client::new(4096, move |request: Request| async move {
         assert_ne!(request.id, 1, "test-only handler failure");
-        dispatch(request, started)
+        dispatch(request, started, configuration())
     });
     client.send(1).await;
     let Response::Error(response) = client.response().await else {

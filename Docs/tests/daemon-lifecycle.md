@@ -97,7 +97,7 @@ socket pathname while checking that the child remains alive.
 | `filtering_never_suppresses_the_returned_startup_error` | RUST_LOG=off still preserves final startup error on stderr and exit 1 |
 | `invalid_filter_warns_without_exposing_its_value_or_changing_lifecycle` | Fixed warning and INFO fallback; successful shutdown/socket cleanup and no secret echo |
 | `rust_log_selects_implementation_diagnostics_without_stdout_output` | Global/targeted verbosity selects actual DEBUG diagnostics; stdout remains empty |
-| `socket_startup_does_not_require_config_or_state_bases` | Valid runtime with no HOME, relative config base and empty state base; binds and shuts down successfully |
+| `socket_startup_does_not_require_config_or_state_bases` | Valid runtime with no HOME, relative config base and empty state base; binds, answers `system.status` with explicit degraded configuration and `null` references rather than a fabricated state, creates no config/state directories, and shuts down successfully |
 | `occupied_socket_path_exits_with_failure_without_deleting_file` | Prepopulate the socket pathname with a regular file; exit status is `1`, stdout is empty, stderr identifies IPC startup failure, and the file contents are preserved |
 
 ### Synchronization and cleanup
@@ -125,3 +125,40 @@ failure scenarios verify exit code `1`; CLI-specific codes and JSON rendering
 remain outside these suites and are covered by the
 [initial CLI inventory](./ipc.md#issue-27-initial-cli), including a separate
 real executable-to-executable exchange.
+
+## Startup process evidence (issue #28)
+
+**Source:** [startup_process.rs](../../crates/rigctld/tests/startup_process.rs)
+
+```bash
+cargo test -p rigctld --test startup_process
+```
+
+These three tests launch the actual daemon binary in a test-owned environment,
+so configuration files can be prepared before startup, inspected between runs,
+and the same environment can be restarted in place. They prove the F04
+contracts that only a real process can: snapshot immutability across edits,
+file preservation across repeated queries and a clean restart, and that the
+deferred keyboard/audio namespaces are never opened. Both process suites share
+the environment builder, readiness wait and termination sequence through
+[`tests/support/daemon.rs`](../../crates/rigctld/tests/support/daemon.rs).
+
+| Test | Scenario and expected result |
+| --- | --- |
+| `repeated_status_and_clean_restart_preserve_existing_files` | A valid document with all three references loads as `loaded` with `structurally_valid`/`deferred` references; repeated queries return the identical configuration object; after a stop and an in-place restart the state is still `loaded`; contents, inode, mode and modification time of every pre-existing file are unchanged, and the whole temporary tree gains only the daemon's own runtime directory |
+| `startup_snapshot_survives_edits_and_restart_observes_them` | Editing the global document after startup cannot mutate the published snapshot; the same queries keep returning the original object; after a restart the edit is observed as `degraded` with `invalid_profile` and the new mouse reference marked `invalid`, and the degraded daemon remains fully queryable |
+| `deferred_namespaces_are_never_opened_by_the_daemon` | inotify `IN_ACCESS`/`IN_OPEN` watches on the keyboard and audio profile directories report no events across queries and a restart while the status stays `loaded`; the deliberately malformed documents remain in place |
+
+The loader-level classification (absence, degraded documents, size boundaries,
+nonregular entries, injected failures) is covered in
+[Configuration: startup loading](./config.md#startup-loading-issue-28), and the
+structured startup events in [Logging](./logging.md).
+
+### Limits
+
+These tests prove observable process behavior: one snapshot per process,
+restart-observes-edits, and no reads in deferred namespaces. They do not trace
+every syscall, do not simulate power loss or hostile concurrent directory
+replacement, and use no hardware. The inotify watches cover the deferred
+namespaces only; the global document and the referenced mouse profile are
+legitimately opened once per startup.

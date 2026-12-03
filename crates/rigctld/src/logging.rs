@@ -209,6 +209,60 @@ mod tests {
     }
 
     #[test]
+    fn startup_configuration_events_report_outcome_without_documents_or_paths() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        for (global_document, expected_event) in [
+            (
+                None,
+                r#"operation="load_configuration" subsystem="configuration" outcome="defaults""#,
+            ),
+            (
+                Some("schema_version = 1"),
+                r#"operation="load_configuration" subsystem="configuration" outcome="loaded""#,
+            ),
+            (
+                Some("not a valid document"),
+                r#"operation="load_configuration" subsystem="configuration" outcome="degraded" document="config" error_code=invalid_value"#,
+            ),
+            (
+                // A valid global document naming an absent mouse profile
+                // exercises the referenced-document degradation path.
+                Some("schema_version = 1\n[mouse]\ndefault_profile = 'missing'\n"),
+                r#"operation="load_configuration" subsystem="configuration" outcome="degraded" document="mouse_profile" error_code=invalid_profile"#,
+            ),
+        ] {
+            let temp = tempfile::tempdir().unwrap();
+            if let Some(global_document) = global_document {
+                let config_dir = temp.path().join("config/rigctl");
+                std::fs::create_dir_all(&config_dir).unwrap();
+                std::fs::write(config_dir.join("config.toml"), global_document).unwrap();
+            }
+            let (output, _) = capture(Ok("trace".into()), || {
+                let paths = crate::paths::RigCtlPaths::from_env(|name| match name {
+                    "XDG_CONFIG_HOME" => Some(temp.path().join("config").into_os_string()),
+                    "XDG_STATE_HOME" => Some(temp.path().join("state").into_os_string()),
+                    "XDG_RUNTIME_DIR" => Some(temp.path().join("runtime").into_os_string()),
+                    _ => None,
+                });
+                runtime.block_on(async {
+                    let app = crate::Application::start_with_paths(&paths).unwrap();
+                    app.run_until(async { Ok(()) }).await.unwrap();
+                })
+            });
+            assert!(output.contains(expected_event), "{output}");
+            assert!(
+                !output.contains(&temp.path().display().to_string()),
+                "{output}"
+            );
+            assert!(!output.contains("not a valid document"), "{output}");
+            assert!(!output.contains("schema_version"), "{output}");
+        }
+    }
+
+    #[test]
     fn failures_preserve_returns_cleanup_and_sensitive_source_data() {
         let temp = tempfile::tempdir().unwrap();
         let runtime = tokio::runtime::Builder::new_current_thread()

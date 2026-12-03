@@ -12,7 +12,8 @@ account, without sudo. The CLI never starts or manages the service.
 Even a bound socket and an active service do **not** establish request readiness.
 The daemon accepts bounded IPC requests and dispatches read-only `system.status`;
 a successful status response establishes serving readiness. There is no readiness
-notification or socket activation. Configuration/state/hardware startup hooks
+notification or socket activation. The daemon loads a read-only startup
+configuration snapshot before binding (F04); state/hardware startup hooks
 remain placeholders.
 
 `WantedBy=default.target` allows opt-in startup with the user manager. On a normal

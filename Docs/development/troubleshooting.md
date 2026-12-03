@@ -7,8 +7,9 @@ step. It should prevent repeated debugging work and provide a consistent place t
 record fixes as more features become usable.
 
 Today it covers building and running the daemon. Bounded IPC dispatch serves only
-read-only `system.status`; hardware backends and configuration startup integration
-are not implemented. An initial [development user service](./systemd.md) is available.
+read-only `system.status`; hardware backends are not implemented, and the daemon
+loads a read-only startup configuration snapshot (F04). An initial
+[development user service](./systemd.md) is available.
 The initial status/version CLI is implemented and verified in the working tree.
 Hardware-command examples elsewhere remain future work. See the
 [developer guide](./README.md) for startup and checks.
@@ -115,7 +116,9 @@ an existing subscriber means the library host retains control of logging.
 **Meaning:** The daemon serves bounded IPC requests but installs only read-only
 `system.status`; a connection alone does not establish request readiness.
 The CLI status request has bounded deadlines and does not retry or start the daemon.
-The current daemon reports configuration `not_loaded` until F04.
+The daemon publishes its startup configuration snapshot; a degraded snapshot still
+answers status, so compare it against the documents on disk. Restart, not
+mutation, observes edits.
 
 **Check:** Compare the behavior against the implementation-status section of the
 [IPC reference](../design/ipc.md#implementation-status).

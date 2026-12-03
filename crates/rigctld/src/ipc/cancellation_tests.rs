@@ -1,6 +1,7 @@
 //! Cancellation tests use the production lifecycle owner and serving loop with
 //! controlled transport halves. Every resource destructor checks socket order.
 use super::*;
+use rigctl_ipc::ConfigurationState;
 use std::{
     future::pending,
     path::PathBuf,
@@ -14,6 +15,15 @@ use tokio::{
 };
 
 use crate::app::supervise_until;
+
+/// These tests exercise teardown and cancellation, not status content.
+fn configuration() -> ConfigurationStatus {
+    ConfigurationStatus {
+        state: ConfigurationState::NotLoaded,
+        error: None,
+        profile_references: None,
+    }
+}
 
 struct Termination {
     socket: PathBuf,
@@ -145,7 +155,9 @@ async fn cancellation(work: Work) {
                             result.insert("large".into(), "x".repeat(4096).into());
                             Response::Success(SuccessResponse::new(request.id, result))
                         }
-                        Work::Idle | Work::Partial => dispatch(request, Instant::now()),
+                        Work::Idle | Work::Partial => {
+                            dispatch(request, Instant::now(), configuration())
+                        }
                     }
                 }
             },
@@ -285,7 +297,7 @@ async fn cancelled_owner_preserves_replacement_objects() {
         let (ready, started) = tokio::sync::oneshot::channel();
         let (finished, completion) = tokio::sync::oneshot::channel();
         let mut running = Box::pin(supervise_until(pending(), move |shutdown| async move {
-            let result = serve(&server, Instant::now(), async {
+            let result = serve(&server, Instant::now(), configuration(), async {
                 ready.send(()).unwrap();
                 shutdown.await.unwrap_or(Ok(()))
             })

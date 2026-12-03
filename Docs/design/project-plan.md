@@ -204,11 +204,12 @@ The daemon should remain small and mostly idle when no continuous work is requir
 The current lifecycle skeleton provides ordered integration stages for application
 initialization, configuration, persistent state, and independent subsystem
 initialization, then binds the existing IPC listener. Logging initializes before
-signal registration and those stages. These integration stages do
-not yet access configuration, state, or hardware. SIGINT and SIGTERM trigger clean
+signal registration and those stages. Configuration is loaded read-only into one
+immutable startup snapshot (F04); state restoration and hardware stages do not
+yet access anything. SIGINT and SIGTERM trigger clean
 shutdown, cancellation/joining of owned client work, and owned-socket cleanup.
 Bounded production serving now installs read-only `system.status`, reporting
-configuration as `not_loaded`; other methods remain uninstalled.
+the startup configuration snapshot; other methods remain uninstalled.
 
 ---
 
@@ -582,7 +583,9 @@ The issue #6 implementation supplies daemon-owned, read-only path resolution.
 See [XDG path semantics](../development/README.md#xdg-path-resolution) for empty or
 relative environment values, independent base requirements, and shared errors.
 Global and mouse structural parsing and intentional safe file replacement are
-implemented for issues #7–#8. Startup integration is planned in F04; deferred
+implemented for issues #7–#8. Startup integration is implemented and verified in
+F04 (#28): a read-only snapshot is loaded before serving, its condition is
+published through `system.status`, and restart observes edits. Deferred
 subsystem parsers remain with their owning research/milestones.
 
 The primary configuration file is:
@@ -919,11 +922,13 @@ The Ajazz protocol is the clearest candidate for later extraction into a reusabl
 **Current status (2026-12-03):** original #1–#11 deliver the component baseline,
 including 114 ordinary tests and one ignored journal probe at that baseline.
 Issue #25 adds status contract types, request validation and bounded client
-communication; issue #26 adds bounded daemon serving and `system.status`.
-At the original component baseline CLI and startup-configuration integration were
-pending. F03 CLI integration is implemented and verified in the working tree;
-F04 startup configuration and F05 completion audit remain pending. Foundation
-remains incomplete. The accepted
+communication; issue #26 adds bounded daemon serving and `system.status`;
+issue #27 adds the initial CLI; issue #28 loads a read-only startup
+configuration snapshot with reference diagnostics. At the original component
+baseline CLI and startup-configuration integration were
+pending. F04 startup configuration is implemented and verified in the working tree;
+only the F05 completion audit remains pending. Foundation
+remains incomplete until its integrated evidence is recorded. The accepted
 [Foundation completion plan](../plans/foundation/README.md) specifies five ordered
 packages: protocol/client safeguards, serving daemon/status, real CLI, startup
 configuration, and integrated completion evidence. Its

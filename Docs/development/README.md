@@ -21,8 +21,8 @@ hardware backends, and release packaging are unfinished. The initial
 The accepted [Foundation completion plan](../plans/foundation/README.md) and its
 five work packages cover the production integration. Planned startup
 configuration behavior must not be mistaken for implemented code.
-F01–F03 are implemented and verified in the working tree;
-F04 (#28) and F05 (#29) remain pending.
+F01–F04 are implemented and verified in the working tree;
+F05 (#29), the completion audit, remains pending.
 See the [library contracts and compatibility notes](../design/ipc.md#issue-25-library-contracts).
 
 ## Development environment
@@ -94,7 +94,10 @@ Help and `--version` remain text even with `--json`; `version --json` is
 machine-readable. Invoking `rigctl` without a command is a usage error (exit `2`). Local version/help
 do not need a daemon. Status uses the bounded standard-XDG client without retries
 or starting a daemon; it does not open configuration/profile files or access
-hardware. Current daemon configuration is `not_loaded`; F04 is pending.
+hardware. The daemon loads a read-only startup configuration snapshot: with no
+configuration it reports `defaults`; with a valid document it reports `loaded`
+and structural mouse-reference diagnostics; unusable documents report `degraded`
+while the daemon stays queryable. Restart observes edits.
 Human status shows a degraded error when reported and treats unknown states as
 unknown. JSON preserves the validated original result, including additive fields.
 Verbose output is controlled stderr diagnostics only; the CLI does not use journald.
@@ -386,8 +389,9 @@ These are documentation work items, not implemented features:
 
 - **Subsystem development:** Add backend setup, interface boundaries, mocks, and
   hardware validation procedures when the first backend is introduced.
-- **Configuration development:** F04 integrates existing global/mouse schemas at
-  startup. Add further subsystem schemas and migrations only with their owning work.
+- **Configuration development:** F04 (#28) integrates the existing global/mouse
+  schemas at startup. Add further subsystem schemas and mutations only with their
+  owning work.
 - **Service development:** Existing unit paths, lifecycle commands and journal
   checks are in the service guide; F05 adds installation and checks for both binaries.
 - **Dependency and toolchain policy:** Record a minimum toolchain and dependency

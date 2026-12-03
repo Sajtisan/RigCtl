@@ -9,8 +9,8 @@ It is designed around a single user-level daemon (`rigctld`) and a small command
 Issue #25 adds typed status contracts, duplicate-aware request validation, and bounded,
 cancellation-safe client communication. Issue #26 adds bounded production serving
 and read-only `system.status`. Issue #27 implements and verifies the initial CLI in the
-working tree. Startup configuration integration remains
-pending; Foundation is not complete.
+working tree. Issue #28 loads a read-only startup configuration snapshot and
+reports its actual condition. Foundation completion evidence remains pending.
 The [Foundation completion plan](./Docs/plans/foundation/README.md) defines five
 follow-up work packages and an application-level completion checklist.
 
@@ -171,7 +171,8 @@ RigCtl is currently under active development. The initial
 installation, lifecycle management, logs, updates, and removal. The daemon serves
 read-only `system.status` over IPC. The local CLI provides `status`, `version`,
 help and version flags; see the [developer guide](./Docs/development/README.md)
-for Cargo examples. Startup configuration integration remains pending.
+for Cargo examples. The daemon loads a read-only startup configuration snapshot
+and reports `defaults`, `loaded`, or `degraded`; see the developer guide.
 
 The project is designed so most daemon, IPC, configuration, and error-handling behavior can be tested without physical hardware. Hardware-in-the-loop testing is reserved for behavior that genuinely requires the target devices.
 

@@ -1,6 +1,6 @@
-#[path = "../../../test-support/process.rs"]
-mod process;
-use process::TestChild;
+#[path = "support/daemon.rs"]
+mod daemon;
+use daemon::TestChild;
 
 use std::{
     fs,
@@ -9,7 +9,7 @@ use std::{
     path::PathBuf,
     process::{Command, Output},
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use tempfile::{TempDir, tempdir};
@@ -84,12 +84,21 @@ fn executable_serves_status_recovers_errors_and_keeps_private_input_out_of_logs(
     let status: rigctl_ipc::SystemStatus = serde_json::from_value(first["result"].clone()).unwrap();
     assert_eq!(status.daemon.version, env!("CARGO_PKG_VERSION"));
     assert_eq!(status.daemon.protocol_version, 1);
+    // The isolated environment has no configuration, so startup reports the
+    // genuine absence as in-memory defaults with absent references.
     assert_eq!(
         status.configuration.state,
-        rigctl_ipc::ConfigurationState::NotLoaded
+        rigctl_ipc::ConfigurationState::Defaults
     );
     assert!(status.configuration.error.is_none());
-    assert!(status.configuration.profile_references.is_none());
+    let references = status.configuration.profile_references.unwrap();
+    for reference in [&references.mouse, &references.keyboard, &references.audio] {
+        assert!(reference.name.is_none());
+        assert_eq!(
+            reference.state,
+            rigctl_ipc::ProfileReferenceState::NotConfigured
+        );
+    }
     for id in 0..4 {
         client
             .get_mut()
@@ -302,20 +311,13 @@ impl Daemon {
         configure: impl FnOnce(&mut Command),
     ) -> Self {
         let temp = tempdir().unwrap();
-        let runtime = temp.path().join("runtime");
         if occupied {
-            fs::create_dir_all(runtime.join("rigctl")).unwrap();
-            fs::write(runtime.join("rigctl/rigctld.sock"), "keep me").unwrap();
+            let socket = daemon::socket_path(temp.path());
+            fs::create_dir_all(socket.parent().unwrap()).unwrap();
+            fs::write(socket, "keep me").unwrap();
         }
-        let mut command = Command::new(env!("CARGO_BIN_EXE_rigctld"));
-        command
-            .env_remove("RUST_LOG")
-            .env("HOME", temp.path().join("home"))
-            .env("XDG_CONFIG_HOME", temp.path().join("config"))
-            .env("XDG_STATE_HOME", temp.path().join("state"));
-        if runtime_set {
-            command.env("XDG_RUNTIME_DIR", runtime);
-        } else {
+        let mut command = daemon::command(temp.path());
+        if !runtime_set {
             command.env_remove("XDG_RUNTIME_DIR");
         }
         configure(&mut command);
@@ -326,29 +328,12 @@ impl Daemon {
     }
 
     fn socket(&self) -> PathBuf {
-        self.temp.path().join("runtime/rigctl/rigctld.sock")
+        daemon::socket_path(self.temp.path())
     }
 
     fn wait_ready(&mut self) {
-        let deadline = Instant::now() + DEADLINE;
-        loop {
-            assert!(
-                self.child.child.try_wait().unwrap().is_none(),
-                "daemon exited before binding its socket: {:?}",
-                self.child.wait_output("startup failure")
-            );
-            if self.socket().exists() {
-                return;
-            }
-            if Instant::now() >= deadline {
-                let kill_result = self.child.child.kill();
-                panic!(
-                    "daemon did not bind its socket; kill={kill_result:?}: {:?}",
-                    self.child.wait_output("readiness timeout")
-                );
-            }
-            thread::sleep(Duration::from_millis(10));
-        }
+        let socket = self.socket();
+        daemon::wait_ready(&mut self.child, &socket);
     }
 
     fn wait_exit(&mut self) -> Output {
@@ -432,6 +417,22 @@ fn socket_startup_does_not_require_config_or_state_bases() {
             .env("XDG_STATE_HOME", "");
     });
     daemon.wait_ready();
+    // With no usable configuration base the daemon stays queryable and
+    // reports explicit degradation instead of a fabricated state.
+    let mut client = connect(&daemon);
+    client
+        .get_mut()
+        .write_all(&request(7, "system.status", serde_json::json!({})))
+        .unwrap();
+    let status = response(&mut client);
+    assert_eq!(status["result"]["configuration"]["state"], "degraded");
+    assert_eq!(
+        status["result"]["configuration"]["error"]["code"],
+        "internal_error"
+    );
+    assert!(status["result"]["configuration"]["profile_references"].is_null());
+    assert!(!daemon.temp.path().join("config").exists());
+    assert!(!daemon.temp.path().join("state").exists());
     daemon.send_signal("-TERM");
     let output = daemon.wait_exit();
     assert!(output.status.success(), "{output:?}");

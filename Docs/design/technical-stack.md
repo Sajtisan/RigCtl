@@ -325,10 +325,11 @@ The current lifecycle implementation lives in the daemon library, with a thin
 Tokio executable entry point. Production startup registers SIGINT and SIGTERM
 handlers before binding the socket. Tests can provide an explicit runtime directory
 and an injected shutdown future without modifying global environment variables.
-Logging is installed before signal registration. Configuration, state restoration,
+Logging is installed before signal registration and those stages. State restoration
 and individual subsystem initialization remain placeholders. The daemon serves
 read-only `system.status` through a bounded accept/read/dispatch/write lifecycle;
-configuration is reported as `not_loaded`.
+F04 loads a read-only startup configuration snapshot, so status reports
+`defaults`, `loaded`, or `degraded` with per-reference diagnostics.
 
 Orderly shutdown stops acceptance, cancels and joins clients and their request/writer
 work, then closes the listener and removes the socket only if its filesystem

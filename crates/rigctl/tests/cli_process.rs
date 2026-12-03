@@ -196,6 +196,24 @@ fn degraded_status_is_success_and_renders_error() {
 }
 
 #[test]
+fn human_status_renders_every_public_configuration_state() {
+    // `degraded` is covered by degraded_status_is_success_and_renders_error;
+    // unknown states are covered by status_json_preserves_result_and_global_flags.
+    for state in ["defaults", "loaded", "not_loaded"] {
+        let mut result = status();
+        result["configuration"]["state"] = json!(state);
+        let fixture = Fixture::new();
+        let output = fixture.exchange(&["status"], Some(&success(&result)), false);
+        code(&output, 0);
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(
+            text.contains(&format!("Configuration: {state}")),
+            "{state}: {text}"
+        );
+    }
+}
+
+#[test]
 fn errors_protocol_disconnect_and_timeout_are_sanitized() {
     let error = json!({"code":"future_code","message":"Public failure","details":{"future":42}});
     let response = json!({"version":1,"type":"response","id":1,"status":"error","error":error});
