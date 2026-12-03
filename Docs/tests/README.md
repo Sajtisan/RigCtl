@@ -40,6 +40,9 @@ Useful commands:
 | `cargo test -p rigctld --test app_lifecycle` | Run application lifecycle tests |
 | `cargo test -p rigctld --lib logging::tests --locked` | Run logging tests (real journal probe ignored) |
 | `cargo test -p rigctld --test daemon_process` | Run executable and signal tests |
+| `cargo test -p rigctl --test cli_process --locked` | Run real CLI process contracts against a fake peer |
+| `cargo build -p rigctl --bin rigctl --locked` | Prebuild the CLI sibling required by the real-pair suite |
+| `cargo test -p rigctld --test cli_process --locked` | Run the real CLI ↔ daemon exchange (same target directory/profile) |
 
 To inspect one failure with its output and a backtrace:
 
@@ -56,8 +59,10 @@ cargo fmt --all --check
 
 ## Suite map
 
-Inventory updated on 2026-12-02 for issue #26 remediation: 169 passing ordinary
-tests and one ignored journal probe. See [bounded production serving](./ipc.md#bounded-production-serving-f02).
+Inventory updated on 2026-12-03 for issue #27 / F03: 184 passing ordinary tests
+and one ignored journal probe. See [initial CLI](./ipc.md#issue-27-initial-cli).
+The 2026-12-02 issue #26 remediation recorded 169 passing ordinary tests and the
+same ignored probe; see [bounded production serving](./ipc.md#bounded-production-serving-f02).
 The issue #11 inventory built on issues #4–#9: lifecycle, errors, paths,
 global/mouse parsing, safe replacement, and logging. Issue #10 adds static and live
 [user-service checks](./systemd.md), not additional Rust tests.
@@ -77,6 +82,9 @@ Issue #11 adds seven ordinary tests and retains all existing scenarios. See the
 | `rigctld/tests/daemon_process.rs` | 13 | Child-process integration tests | [Daemon lifecycle](./daemon-lifecycle.md#executable-behavior) |
 | `rigctl-ipc/tests/errors.rs` | 4 | Error wire contracts, stable vocabulary, optional details and forward compatibility | [Error tests](./errors.md) |
 | `rigctl/src/client.rs` | 11 | Client framing, error boundary, injected deadlines, cancellation and partial I/O tests | [Error tests](./errors.md) |
+| `rigctl/src/cli.rs` | 5 | Executable-only parsing, local help/version separation, usage classification, write-failure exits and control-character escaping | [Initial CLI](./ipc.md#issue-27-initial-cli) |
+| `rigctl/tests/cli_process.rs` | 9 | Real CLI processes: help/version without a runtime directory, flag and non-UTF-8 usage, JSON passthrough, degraded/unknown rendering, sanitized failures, unavailable-daemon exits, and no config/profile/daemon side effects | [Initial CLI](./ipc.md#issue-27-initial-cli) |
+| `rigctld/tests/cli_process.rs` | 1 | Real CLI and daemon executables over one socket: JSON/human/verbose status, safe output, SIGTERM cleanup and same-path restart | [Initial CLI](./ipc.md#issue-27-initial-cli) |
 | `rigctl/tests/errors.rs` | 7 | Mapping, rendering, stream, exit and CLI process tests | [Error tests](./errors.md) |
 | `rigctld/src/ipc/codec.rs` error boundary module | 3 | Typed failure mapping and JSONL error writing | [Error tests](./errors.md) |
 | `rigctld/tests/errors.rs` | 3 | Lifecycle and transport public mapping tests | [Error tests](./errors.md) |
@@ -90,7 +98,7 @@ Issue #11 adds seven ordinary tests and retains all existing scenarios. See the
 | `rigctld/src/ipc/serving_tests.rs` | 13 | Bounded serving, deadlines and owned-task scenarios | [Bounded serving](./ipc.md#bounded-production-serving-f02) |
 | `rigctld/src/ipc/cancellation_tests.rs` | 6 | Direct cancellation and resource ordering before socket cleanup | [Daemon lifecycle](./daemon-lifecycle.md#application-lifecycle) |
 | `rigctld/tests/scoped_lifecycle_logging.rs` | 2 | Public lifecycle diagnostics with task-scoped subscribers on both runtime types | [Daemon lifecycle](./daemon-lifecycle.md#application-lifecycle) |
-| **Total** | **169 (+1 ignored)** | | |
+| **Total** | **184 (+1 ignored)** | | |
 
 Cargo also reports successful targets with zero unit tests or documentation tests;
 these are not additional coverage. The two codec rows describe separate modules

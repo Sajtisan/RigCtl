@@ -14,15 +14,15 @@ global/mouse structural parsing, plus issue #8 intentional safe replacement,
 issue #9 tracing/journald logging, and the issue #10 initial development user service.
 That describes local code, not a released or merged version. The workspace,
 protocol types, transport components, and daemon lifecycle exist. Full command
-parsing, state persistence,
+parsing beyond the initial CLI, state persistence,
 hardware backends, and release packaging are unfinished. The initial
 [user-service guide](./systemd.md) covers development installation and operation.
 
 The accepted [Foundation completion plan](../plans/foundation/README.md) and its
 five work packages cover the production integration. Planned startup
 configuration behavior must not be mistaken for implemented code.
-F01 and F02 are implemented in the working tree; F03 (#27), F04 (#28),
-and F05 (#29) remain pending.
+F01–F03 are implemented and verified in the working tree;
+F04 (#28) and F05 (#29) remain pending.
 See the [library contracts and compatibility notes](../design/ipc.md#issue-25-library-contracts).
 
 ## Development environment
@@ -76,13 +76,31 @@ remain. Inspect them if needed; this example does not automatically delete them.
 The temporary override applies to that command only.
 
 The listener accepts bounded IPC requests and dispatches read-only `system.status`.
-A socket file alone does not establish readiness or a working CLI command. `cargo run -p rigctl` still prints `rigctl`;
-`cargo run -p rigctl -- --json`
-prints the placeholder object `{"name":"rigctl"}`. Other arguments produce a
-concise usage error on stderr and exit `2`; with `--json` the error is
-`{"error":{"code":"invalid_request","message":"..."}}`. This minimal flag
-handling does not implement the planned command hierarchy, help/version options,
-or a connection to the daemon. Full parsing remains future work using clap.
+A socket file alone does not establish readiness. With the daemon running, use
+the same `XDG_RUNTIME_DIR` in another terminal:
+
+```bash
+cargo run -p rigctl -- status
+cargo run -p rigctl -- status --json
+cargo run -p rigctl -- --json status
+cargo run -p rigctl -- version
+cargo run -p rigctl -- version --json
+cargo run -p rigctl -- --help
+cargo run -p rigctl -- --version
+```
+
+`--json` and `--verbose` are global flags accepted before or after a command.
+Help and `--version` remain text even with `--json`; `version --json` is
+machine-readable. Invoking `rigctl` without a command is a usage error (exit `2`). Local version/help
+do not need a daemon. Status uses the bounded standard-XDG client without retries
+or starting a daemon; it does not open configuration/profile files or access
+hardware. Current daemon configuration is `not_loaded`; F04 is pending.
+Human status shows a degraded error when reported and treats unknown states as
+unknown. JSON preserves the validated original result, including additive fields.
+Verbose output is controlled stderr diagnostics only; the CLI does not use journald.
+Verbose diagnostics are plain text in both output modes. With `--json --verbose`,
+an operation failure ends with the unchanged JSON error object on its own line.
+Without `--verbose`, a JSON failure emits only that error object.
 
 The reusable `rigctl::output` path writes successful data directly to stdout,
 errors to stderr, and maps success to `0`, operation failures to `1`, CLI usage
@@ -96,7 +114,7 @@ copy raw source diagnostics into messages or details. See the
 
 | Area | Location and responsibility |
 | --- | --- |
-| CLI executable | [rigctl main](../../crates/rigctl/src/main.rs); placeholder with `--json` and usage-error rendering |
+| CLI executable | [rigctl main](../../crates/rigctl/src/main.rs); status, local version/help, global flags and usage-error rendering |
 | Client transport | [client.rs](../../crates/rigctl/src/client.rs); connecting, sending requests, receiving responses and events |
 | Daemon executable | [rigctld main](../../crates/rigctld/src/main.rs); Tokio runtime and process exit handling |
 | Daemon lifecycle | [app.rs](../../crates/rigctld/src/app.rs); startup stages, server ownership, and shutdown |

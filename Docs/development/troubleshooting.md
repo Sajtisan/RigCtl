@@ -9,8 +9,9 @@ record fixes as more features become usable.
 Today it covers building and running the daemon. Bounded IPC dispatch serves only
 read-only `system.status`; hardware backends and configuration startup integration
 are not implemented. An initial [development user service](./systemd.md) is available.
-Examples of future commands elsewhere in the project documents do not establish working CLI
-features. See the [developer guide](./README.md) for startup and checks.
+The initial status/version CLI is implemented and verified in the working tree.
+Hardware-command examples elsewhere remain future work. See the
+[developer guide](./README.md) for startup and checks.
 
 ## Collect basic evidence
 
@@ -109,18 +110,18 @@ Do not create a RigCtl log directory. Stderr remains active even with journald,
 because the journal layer cannot report later delivery failures. A warning about
 an existing subscriber means the library host retains control of logging.
 
-### A client connects but gets no response, or a planned command does nothing useful
+### A client connects but gets no response
 
 **Meaning:** The daemon serves bounded IPC requests but installs only read-only
 `system.status`; a connection alone does not establish request readiness.
-The current `rigctl` executable prints its name (or a placeholder JSON object
-with `--json`) and rejects other arguments with usage status `2`.
+The CLI status request has bounded deadlines and does not retry or start the daemon.
+The current daemon reports configuration `not_loaded` until F04.
 
 **Check:** Compare the behavior against the implementation-status section of the
 [IPC reference](../design/ipc.md#implementation-status).
 
-**Recovery:** Use the component tests for transport validation. CLI command
-integration is F03 (#27); changing hardware settings or retrying will not supply it.
+**Recovery:** Check that the daemon and CLI use the same `XDG_RUNTIME_DIR`.
+Use the component tests for transport validation. Hardware commands remain future work.
 
 ### A socket remains after SIGKILL or a crash
 

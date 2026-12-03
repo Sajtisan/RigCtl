@@ -122,4 +122,6 @@ or journald integration; see the separate [service verification](./systemd.md).
 They do not verify root refusal, a systemd restart policy,
 or behavior after fatal signals. No test requires root privileges. The startup
 failure scenarios verify exit code `1`; CLI-specific codes and JSON rendering
-remain outside these suites.
+remain outside these suites and are covered by the
+[initial CLI inventory](./ipc.md#issue-27-initial-cli), including a separate
+real executable-to-executable exchange.

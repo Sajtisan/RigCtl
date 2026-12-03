@@ -73,6 +73,7 @@ Later entries identify their own scope.
 | [D016](#d016-foundation-completion-boundary-and-integration-contracts) | Foundation completion boundary and integration contracts | Accepted plan; F01 libraries implemented under D017, integration pending |
 | [D017](#d017-foundation-ipc-library-safeguards) | Foundation IPC library safeguards | Accepted; implemented in working tree |
 | [D018](#d018-cancellation-safe-daemon-lifecycle-supervision) | Cancellation-safe daemon lifecycle supervision | Accepted; implemented and automatically verified in working tree |
+| [D019](#d019-initial-cli-and-workspace-process-evidence) | Initial CLI and workspace process evidence | Accepted; implemented and automatically verified in working tree |
 
 ## D001 Library-owned lifecycle
 
@@ -694,11 +695,60 @@ Focused and workspace checks pass; no service or hardware evidence is implied.
 [cancellation tests](../../crates/rigctld/src/ipc/cancellation_tests.rs),
 [F02 plan and evidence](../plans/foundation/f02-serving-daemon.md).
 
+## D019 Initial CLI and workspace process evidence
+
+**Recorded:** 2026-12-03 · **Status:** Accepted; implemented and automatically verified in working tree · **Scope:** Issue #27 / F03
+
+**Decision:** Keep Clap parsing, command dispatch, and human status presentation in
+the executable's private `cli` module. The public client/output libraries retain
+their existing APIs. Only `status` uses a current-thread Tokio runtime and the
+existing bounded `transact_default` path; version/help are local. No daemon
+management, configuration/profile access, retries, hardware logic, or CLI journald
+subscriber is introduced.
+
+Use Clap's builder API with only `std`, `help`, `usage`, and `error-context`
+features. The lockfile adds Clap, its builder/lexer, and anstyle without changing
+existing package versions. No minimum toolchain or toolchain pin is selected.
+
+**Output policy:** JSON success retains the original validated result object,
+including additive keys and unfamiliar state strings. Human status renders
+unfamiliar states as unknown, displays configuration errors, and escapes control
+characters in status text. Help and `--version` remain conventional text even
+with `--json`. Usage errors use controlled messages rather than echoing arbitrary
+arguments; non-UTF-8 user arguments are rejected before help can short-circuit.
+Only an exact `--json` argument before `--` requests JSON usage errors.
+Duplicate boolean flags and attached boolean values are usage errors.
+
+Verbose diagnostics are controlled plain-text stderr lines in either mode.
+With JSON and verbose together, an operation failure ends with the unchanged
+JSON error object on its own line; without verbose, it is the only stderr output.
+Existing exit categories and public daemon errors/details are preserved.
+
+**Process evidence:** The real-pair suite is workspace-scoped. It obtains the
+daemon from Cargo's package-local `CARGO_BIN_EXE_rigctld` and the CLI as the sibling
+final executable. `cargo test --workspace --locked` selects both packages and
+builds both actual binaries. A focused pair test requires first building `rigctl`
+with the same target directory and profile. The test never searches PATH, invokes
+Cargo internally, silently skips, or assumes a `target/debug` directory.
+This is a native Linux test, not a claim of cross-target runner support.
+
+The shared process guard keeps its five-second default and adds a caller-selected
+watchdog duration. The stalled CLI test uses a longer outer guard so the real
+five-second transaction deadline, rather than the watchdog, produces the failure.
+Open/access observers and launch-command traps exercise test-owned side-effect
+boundaries; they do not claim universal syscall tracing.
+
+**References:** [CLI implementation](../../crates/rigctl/src/cli.rs),
+[CLI process tests](../../crates/rigctl/tests/cli_process.rs),
+[real-pair test](../../crates/rigctld/tests/cli_process.rs),
+[F03 requirements](../plans/foundation/f03-working-cli.md).
+
 ## Open questions and deferred work
 
 Foundation dispatch, status fields and resource/error policy are selected in
 D016/F01–F02. F01 library safeguards/types are implemented under D017; production
-daemon serving is implemented by F02; CLI integration remains pending. Event subscriptions stay with the first
+daemon serving is implemented by F02 and the initial CLI by F03 in the working tree.
+Startup configuration and the completion audit remain pending. Event subscriptions stay with the first
 real producer rather than being implied by a status handler.
 
 These are not accepted decisions:
