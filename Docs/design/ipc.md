@@ -15,7 +15,9 @@ The original reference records the baseline wire contract. The later
 [planned Foundation section](#foundation-implementation-plan) selects missing
 status/resource semantics under D016. Issue #25 implements the library subset
 described below; issue #26 implements bounded production daemon serving and status.
-Issue #27 adds verified CLI integration in the working tree.
+Issue #27 adds verified CLI integration, issue #28 adds the startup configuration
+snapshot, and issue #29 / F05 adds full-executable, real-socket and deadline
+evidence in the working tree.
 
 ## Implementation status
 
@@ -27,9 +29,9 @@ lifecycle implementation. It does not imply a released or merged feature.
 | Shared message types | v1 envelopes, shared errors, and typed `SystemStatus` result structures with extensible state strings are implemented in `rigctl-ipc` |
 | Daemon transport components | Binding, accepting streams, JSONL framing, legacy decoding, duplicate-aware validation with Reply/Close outcomes, and response writing are library operations |
 | Client transport library | Four admitted IDs, bounded replies/events, strict peer validation, 2-second connect and 5-second total transactions, cancellation/partial-I/O invalidation; controlled peer tests |
-| Production daemon | Owns bounded acceptance, persistent readers, at most four request tasks/queued responses per client, serialized writers, deadlines, and cancellation/joining before owned cleanup. F04 loads a read-only startup configuration snapshot published with each status |
+| Production daemon | Owns bounded acceptance, persistent readers, at most four request tasks/queued responses per client, serialized writers, deadlines, and cancellation/joining before owned cleanup. F04 loads a read-only startup configuration snapshot published with each status. Real-socket tests cover duplicate outstanding IDs, excess admission, stalled frames/writes and shutdown with live clients |
 | Methods and subscriptions | Only read-only `system.status` is installed; no subscription handler or event producer |
-| User-facing CLI | Status uses the bounded standard-XDG client; version/help are local; JSON and verbose flags are global. Verified by the F03 process tests |
+| User-facing CLI | Status uses the bounded standard-XDG client; version/help are local; JSON and verbose flags are global. Verified by the F03 process tests and the F05 full-executable suite |
 
 Except for `system.status`, method names and event exchanges below describe the intended
 protocol, not working commands against the current daemon. Pretty-printed JSON is shown
@@ -284,7 +286,7 @@ If a request uses an unsupported protocol version but can still be parsed well e
 
 If input is valid JSON and follows enough of the envelope to respond, but has a missing required parameter, an unknown method, or an invalid field combination, the daemon returns `invalid_request`.
 
-Malformed JSON without a reliably recoverable request ID does not introduce a second error format. The daemon logs the condition, closes only that client connection, and remains running.
+Malformed JSON without a reliably recoverable request ID does not introduce a second error format. The daemon logs the condition, closes only that client connection, and remains running. Real-process tests drive these frames into the actual socket and then require a successful CLI status.
 
 A message exceeding 1 MiB is handled the same way: the daemon logs the condition, closes the offending connection, performs no hardware operation from the partial request, and remains running.
 
@@ -421,7 +423,10 @@ See [protocol and transport tests](../tests/ipc.md) for exact implemented covera
 In particular, hardware-method fixture names do not prove a production method exists.
 F02 adds running-daemon status and failure-isolation tests. F03 adds CLI
 process and real-pair tests. F04 adds startup loading and preservation tests
-(see the [lifecycle inventory](../tests/daemon-lifecycle.md)).
+(see the [lifecycle inventory](../tests/daemon-lifecycle.md)). F05 extends the real
+executable suite with loaded/degraded snapshots, exit categories, raw protocol
+failures, production frame/write deadline expiry and signal shutdown with live
+clients, plus a real-socket duplicate-outstanding-ID admission test.
 
 Work remaining includes further operation schemas. Client safeguards, bounded
 daemon serving and status below are implemented; event producers/subscriptions
@@ -431,9 +436,10 @@ remain outside the milestone gate.
 
 The following contracts were selected on 2026-11-30 under
 [decision D016](../development/decisions.md#d016-foundation-completion-boundary-and-integration-contracts).
-F01 library contracts, F02 server, F03 CLI integration and F04 startup
-configuration are implemented in the working tree. The current implementation-status table
-above remains authoritative for existing code. See the
+F01 library contracts, F02 server, F03 CLI integration, F04 startup
+configuration and F05 completion evidence are implemented and verified in the
+working tree; the authorized isolated service smoke passed on 2026-12-05. The current
+implementation-status table above remains authoritative for existing code. See the
 [Foundation completion plan](../plans/foundation/README.md) and F01–F05 for
 implementation order, scope and acceptance tests. Event/subscription examples
 remain future protocol vocabulary, not Foundation handlers.
@@ -542,7 +548,7 @@ validation remain daemon-owned. No D-Bus, HID, Bluetooth, or PipeWire calls occu
 This is the successful **result object**, wrapped by the existing IPC success
 envelope and printed directly by `rigctl status --json`. Its shared
 data types, production handler and CLI command exist in the working tree and are
-verified together by the F03 real-pair test.
+verified together by the F03 real-pair and F05 full-executable suites.
 Version comes from daemon package metadata;
 uptime is monotonic milliseconds since application startup begins (including
 configuration load), represented as a nonnegative `u64` with saturating conversion.

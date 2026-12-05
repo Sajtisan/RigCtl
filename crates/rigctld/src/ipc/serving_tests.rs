@@ -429,6 +429,96 @@ async fn connection_limit_rejects_excess_and_recovers_after_release() {
 }
 
 #[tokio::test]
+async fn duplicate_and_excess_requests_close_real_socket_and_preserve_listener() {
+    let directory = tempfile::tempdir().unwrap();
+    let server = IpcServer::bind(directory.path()).unwrap();
+    let path = server.socket_path().to_owned();
+    let (stop, stopped) = oneshot::channel();
+    let (admitted, mut seen) = mpsc::unbounded_channel();
+    let released = Arc::new(Notify::new());
+    let handler_released = released.clone();
+    let started = Instant::now();
+    let mut serving = OwnedTask(tokio::spawn(async move {
+        let result = serve_with(
+            &server,
+            async {
+                stopped.await.unwrap();
+                Ok(())
+            },
+            Limits::default(),
+            move |request: Request| {
+                let admitted = admitted.clone();
+                let released = handler_released.clone();
+                async move {
+                    admitted.send(request.id).unwrap();
+                    // Hold every admitted ID outstanding until the test releases it.
+                    released.notified().await;
+                    dispatch(request, started, configuration())
+                }
+            },
+        )
+        .await;
+        server.shutdown().unwrap();
+        result
+    }));
+
+    // A duplicate outstanding ID closes only the offending stream, with no reply.
+    let mut duplicate = tokio::net::UnixStream::connect(&path).await.unwrap();
+    duplicate.write_all(&frame(1)).await.unwrap();
+    assert_eq!(seen.recv().await, Some(1));
+    duplicate.write_all(&frame(1)).await.unwrap();
+    assert_eq!(
+        timeout(Duration::from_secs(5), duplicate.read(&mut [0]))
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
+    assert!(seen.try_recv().is_err(), "duplicate work was dispatched");
+
+    // The fifth admission over the real socket is rejected without a handler.
+    let mut excess = tokio::net::UnixStream::connect(&path).await.unwrap();
+    for id in 1..=4 {
+        excess.write_all(&frame(id)).await.unwrap();
+        assert_eq!(seen.recv().await, Some(id));
+    }
+    excess.write_all(&frame(5)).await.unwrap();
+    assert_eq!(
+        timeout(Duration::from_secs(5), excess.read(&mut [0]))
+            .await
+            .unwrap()
+            .unwrap(),
+        0
+    );
+    assert!(seen.try_recv().is_err(), "excess work was dispatched");
+
+    // The listener still admits an independent client after both rejections.
+    let mut later = tokio::net::UnixStream::connect(&path).await.unwrap();
+    later.write_all(&frame(9)).await.unwrap();
+    assert_eq!(seen.recv().await, Some(9));
+    released.notify_one();
+    let reply = timeout(
+        Duration::from_secs(5),
+        read_frame(&mut BufReader::new(later)),
+    )
+    .await
+    .unwrap()
+    .unwrap()
+    .unwrap();
+    assert_eq!(response_id(&serde_json::from_slice(&reply).unwrap()), 9);
+
+    stop.send(()).unwrap();
+    assert!(
+        timeout(Duration::from_secs(5), &mut serving.0)
+            .await
+            .unwrap()
+            .unwrap()
+            .is_ok()
+    );
+    assert!(!path.exists());
+}
+
+#[tokio::test]
 async fn interrupted_accept_retries_but_fatal_accept_returns_original_error_without_spin() {
     let mut calls = 0;
     let error = serve_accepting(

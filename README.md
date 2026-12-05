@@ -4,15 +4,19 @@
 
 It is designed around a single user-level daemon (`rigctld`) and a small command-line client (`rigctl`), with Linux-native integrations for hardware control, configuration, logging, and IPC.
 
-> **Status:** Early development. The architecture and project plan are defined, while the initial implementation is being built out. Hardware support listed below is planned unless explicitly marked otherwise.
+> **Status:** Early development. v0.1 Foundation is complete — automated core
+> gates pass and the isolated development service-plus-CLI smoke passed on
+> 2026-12-05. Hardware support listed below is planned unless
+> explicitly marked otherwise.
 
-Issue #25 adds typed status contracts, duplicate-aware request validation, and bounded,
-cancellation-safe client communication. Issue #26 adds bounded production serving
-and read-only `system.status`. Issue #27 implements and verifies the initial CLI in the
-working tree. Issue #28 loads a read-only startup configuration snapshot and
-reports its actual condition. Foundation completion evidence remains pending.
-The [Foundation completion plan](./Docs/plans/foundation/README.md) defines five
-follow-up work packages and an application-level completion checklist.
+Issues #25–#28 delivered typed status contracts, bounded client/server
+communication, bounded production serving, the initial CLI, and read-only startup
+configuration loading. Issue #29 / F05 adds full-executable evidence, real-socket
+admission evidence, two-binary installation documentation, and the completion
+evidence record. The [Foundation completion plan](./Docs/plans/foundation/README.md)
+and [completion evidence](./Docs/plans/foundation/completion-evidence.md) define
+the boundary and record actual results. Login/logout, linger, multiple-session
+behavior, hardware, and release packaging remain unverified or deferred.
 
 ## Goals
 
@@ -127,7 +131,8 @@ $XDG_RUNTIME_DIR/rigctl/
 The daemon now provides read-only [XDG path resolution](./Docs/development/README.md#xdg-path-resolution);
 read-only global and mouse [schema parsing](./Docs/development/README.md#configuration-parsing)
 and intentional [safe replacement](./Docs/development/README.md#intentional-configuration-replacement)
-are available in the daemon library; startup integration remains planned. Empty or relative config/state
+are available in the daemon library, and startup integration loads one read-only
+snapshot (no writes or reload). Empty or relative config/state
 bases use the defaults `$HOME/.config/rigctl/` and `$HOME/.local/state/rigctl/`.
 Runtime paths require an absolute `XDG_RUNTIME_DIR`.
 
@@ -172,7 +177,10 @@ installation, lifecycle management, logs, updates, and removal. The daemon serve
 read-only `system.status` over IPC. The local CLI provides `status`, `version`,
 help and version flags; see the [developer guide](./Docs/development/README.md)
 for Cargo examples. The daemon loads a read-only startup configuration snapshot
-and reports `defaults`, `loaded`, or `degraded`; see the developer guide.
+and reports `defaults`, `loaded`, or `degraded`; see the developer guide. The
+[completion evidence record](./Docs/plans/foundation/completion-evidence.md)
+lists the exact automated gates and the isolated service smoke that passed on
+2026-12-05 with full cleanup.
 
 The project is designed so most daemon, IPC, configuration, and error-handling behavior can be tested without physical hardware. Hardware-in-the-loop testing is reserved for behavior that genuinely requires the target devices.
 

@@ -56,13 +56,14 @@ policy requires later design. See [D014](./decisions.md#d014-minimal-development
 
 ## Build and install
 
-The reproducible development executable path is **`$HOME/.local/bin/rigctld`**.
-The unit quotes `%h/.local/bin/rigctld`; `%h` is expanded by the user manager. It
-uses neither the terminal's PATH nor a Cargo/rustup wrapper or checkout-relative
-path. This location is a development convention; a release package may choose a
-different path later. The manager supplies the normal absolute `XDG_RUNTIME_DIR`;
-this unit does not override it. Terminal environment changes do not automatically
-propagate to the manager.
+The reproducible development executable paths are **`$HOME/.local/bin/rigctld`**
+and **`$HOME/.local/bin/rigctl`**. The unit quotes `%h/.local/bin/rigctld`; `%h` is
+expanded by the user manager. The CLI is always invoked by absolute path in this
+guide. Neither binary uses the terminal's PATH, a Cargo/rustup wrapper, or a
+checkout-relative path. These locations are development conventions; a release
+package may choose different paths later. The manager supplies the normal absolute
+`XDG_RUNTIME_DIR`; this unit does not override it. Terminal environment changes do
+not automatically propagate to the manager.
 
 From the repository root, inspect existing state first:
 
@@ -71,7 +72,7 @@ systemctl --user cat rigctld.service
 systemctl --user show rigctld.service -p LoadState -p ActiveState -p FragmentPath
 systemctl --user is-enabled rigctld.service
 pgrep -a -x rigctld
-ls -ld -- "$HOME/.local/bin/rigctld"
+ls -ld -- "$HOME/.local/bin/rigctld" "$HOME/.local/bin/rigctl"
 ls -l -- "$XDG_RUNTIME_DIR/rigctl/rigctld.sock"
 ```
 
@@ -80,22 +81,26 @@ binary, daemon, or socket already exists, identify its owner before proceeding.
 Do not overwrite another installation or stop another daemon. Use the isolated
 [verification procedure](../tests/systemd.md) to test alongside it.
 
-The following fresh-install block refuses existing destinations, including dangling
-symlinks. Use the session's absolute `XDG_CONFIG_HOME` if set, otherwise
-`$HOME/.config`; keep it consistent with the user manager's configuration search
-path. Run each block only after checking the previous result.
+The following fresh-install block builds and installs both release binaries and
+the unit. It refuses existing destinations, including dangling symlinks. Use the
+session's absolute `XDG_CONFIG_HOME` if set, otherwise `$HOME/.config`; keep it
+consistent with the user manager's configuration search path. Run each block only
+after checking the previous result.
 
 ```bash
 (
     set -eu
-    cargo build -p rigctld --release --locked
+    cargo build -p rigctld -p rigctl --release --locked
     rigctl_unit_dir="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
     case "$rigctl_unit_dir" in /*) ;; *) exit 1 ;; esac
     test ! -e "$HOME/.local/bin/rigctld"
     test ! -L "$HOME/.local/bin/rigctld"
+    test ! -e "$HOME/.local/bin/rigctl"
+    test ! -L "$HOME/.local/bin/rigctl"
     test ! -e "$rigctl_unit_dir/rigctld.service"
     test ! -L "$rigctl_unit_dir/rigctld.service"
     install -Dm755 target/release/rigctld "$HOME/.local/bin/rigctld"
+    install -Dm755 target/release/rigctl "$HOME/.local/bin/rigctl"
     install -Dm644 packaging/systemd/rigctld.service "$rigctl_unit_dir/rigctld.service"
     systemd-analyze --user verify "$rigctl_unit_dir/rigctld.service"
     systemctl --user daemon-reload
@@ -118,6 +123,20 @@ journalctl --user -u rigctld -f
 journalctl --user -u rigctld -o json
 systemctl --user stop rigctld
 ```
+
+After starting, query the same daemon through the installed absolute CLI:
+
+```bash
+"$HOME/.local/bin/rigctl" version
+"$HOME/.local/bin/rigctl" status --json
+"$HOME/.local/bin/rigctl" --verbose status
+```
+
+`version` is local and needs no daemon. A successful, validated `status` query is
+the readiness check: an active unit, a bound socket, or `Type=exec` success alone
+does not prove that requests are served. `status` exits `3` when the daemon is
+inactive or unreachable, `1` for other operation/protocol failures, and `2` for
+local usage errors. Queries never start the service.
 
 Stop live journal following with Ctrl+C; that does not stop the service. A normal
 stop should report `inactive (dead)`, successful exit, `Daemon stopped` in the
@@ -149,24 +168,27 @@ this configuration. Actual future-login behavior needs a session test.
 
 Only operate on the installation you created above. Confirm `FragmentPath` and
 `systemctl --user cat rigctld` still identify it, inspect any drop-ins, and confirm
-binary ownership. Build successfully **before** stopping it. Stop and verify socket
-cleanup before replacing the binary (avoids writing over a running executable):
+ownership of both binaries. Build successfully **before** stopping it. Stop and
+verify socket cleanup before replacing either binary (avoids writing over a running
+executable):
 
 ```bash
 (
     set -eu
-    cargo build -p rigctld --release --locked
+    cargo build -p rigctld -p rigctl --release --locked
     systemctl --user stop rigctld
     systemctl --user show rigctld -p ActiveState -p Result -p ExecMainStatus
     test "$(systemctl --user show rigctld -p ActiveState --value)" = inactive
     test "$(systemctl --user show rigctld -p Result --value)" = success
     test ! -e "$XDG_RUNTIME_DIR/rigctl/rigctld.sock"
     install -m755 target/release/rigctld "$HOME/.local/bin/rigctld"
+    install -m755 target/release/rigctl "$HOME/.local/bin/rigctl"
     install -m644 packaging/systemd/rigctld.service "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/rigctld.service"
     systemd-analyze --user verify "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/rigctld.service"
     systemctl --user daemon-reload
     systemctl --user start rigctld
     systemctl --user status rigctld --no-pager
+    "$HOME/.local/bin/rigctl" status --json
 )
 ```
 
@@ -182,13 +204,24 @@ For removal, disable and stop, verify state/cleanup, then remove only your files
     test "$(systemctl --user show rigctld -p ActiveState --value)" = inactive
     test "$(systemctl --user show rigctld -p Result --value)" = success
     test ! -e "$XDG_RUNTIME_DIR/rigctl/rigctld.sock"
-    rm -- "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/rigctld.service" "$HOME/.local/bin/rigctld"
+    rm -- "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/rigctld.service" \
+        "$HOME/.local/bin/rigctld" "$HOME/.local/bin/rigctl"
     systemctl --user daemon-reload
 )
 systemctl --user reset-failed rigctld.service
 ```
 
 `reset-failed` may report that the unit is no longer loaded; that is harmless.
-Leave unrelated drop-ins, configuration, profiles, state, and runtime directories
-alone. No journal deletion is needed. Reinspect `FragmentPath` in case another
-installation becomes visible after removal.
+Leave unrelated drop-ins, configuration, profiles, state, runtime directories and
+journals alone. No journal deletion is needed. Reinspect `FragmentPath` in case
+another installation becomes visible after removal.
+
+## Procedure checking
+
+The blocks above are checked as shell text, not executed as a live installation:
+`bash -n` validates every fenced block, and the refusal guards are exercised as
+plain shell in a temporary HOME with each destination pre-created. That establishes
+syntax and guard behavior only. The isolated service-plus-CLI smoke, its cleanup
+checklist and any live-installation observations belong to the separate
+[service verification procedure](../tests/systemd.md) and the
+[completion evidence](../plans/foundation/completion-evidence.md).

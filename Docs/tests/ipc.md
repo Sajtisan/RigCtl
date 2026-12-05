@@ -44,10 +44,13 @@ cargo test -p rigctld --test daemon_process
 
 Controlled handlers and bounded duplex streams exercise admission through full
 writes, pipelining/out-of-order replies, duplicate IDs and reuse, stalled output,
-handler failures, cancellation/joining and one-second forced draining. Additional
-[cancellation tests](../../crates/rigctld/src/ipc/cancellation_tests.rs) assert
-resource termination before socket cleanup after direct caller cancellation. Paused
-Tokio time makes the 10/300/5/5-second frame/idle/handler/write deadlines
+handler failures, cancellation/joining and one-second forced draining. A real
+Unix-socket test additionally gates handlers so IDs remain outstanding, then
+exercises a duplicate *outstanding* ID and the fifth admission without an extra
+handler or ambiguous reply, and proves a later independent client still queries.
+Additional [cancellation tests](../../crates/rigctld/src/ipc/cancellation_tests.rs)
+assert resource termination before socket cleanup after direct caller cancellation.
+Paused Tokio time makes the 10/300/5/5-second frame/idle/handler/write deadlines
 deterministic. Injected accepts test interrupted retry, fatal error propagation,
 client cancellation before cleanup, and preservation of replacement objects.
 
@@ -198,7 +201,7 @@ cargo test -p rigctld --test cli_process --locked
 | --- | --- | --- |
 | [cli.rs](../../crates/rigctl/src/cli.rs), `cargo test -p rigctl --bin rigctl --locked` | 5 | Clap definition `debug_assert`; local version JSON and usage separation; help/version stay text under `--json`; stdout/stderr write failures exit 1 for help and verbose paths; control characters in peer text cannot inject terminal escapes |
 | [cli_process.rs](../../crates/rigctl/tests/cli_process.rs), `cargo test -p rigctl --test cli_process --locked` | 10 | Real executable processes over a fake peer: help/version without a runtime directory and with non-UTF-8 arguments; usage classification for missing/unknown/duplicate/attached/extra arguments with JSON detection limited to an exact `--json` before `--`; JSON passthrough of additive and unknown states; human rendering of every public configuration state; degraded configuration still exits 0 and renders its controlled error; unknown error codes, malformed/mismatched/unsupported frames, disconnect (3) and stall (1) keep the last JSON error line while verbose adds only safe stderr lines; public `permission_denied`/`timeout`/`invalid_request` details preserved; missing/refused daemon leaves no socket and never leaks the temp path; inotify observes no config/profile open; PATH traps prove no daemon/service invocation |
-| [rigctld cli_process.rs](../../crates/rigctld/tests/cli_process.rs), `cargo test -p rigctld --test cli_process --locked` | 1 | Both real executables on one socket in isolated XDG paths: four JSON/verbose flag orders equal the result object minus the envelope, human output shows every subsystem, no config/state roots are created, SIGTERM shuts down and removes the socket, and a same-path restart serves again |
+| [rigctld cli_process.rs](../../crates/rigctld/tests/cli_process.rs), `cargo test -p rigctld --test cli_process --locked` | 6 | Both real executables on one socket in isolated XDG paths: the original defaults/flag/human/SIGTERM/same-path-restart assertions; four loaded/degraded startup environments with file inode/mode/mtime preservation, no state/cache/data roots and no missing-profile creation; local command/help/version and missing/refused/ENOTDIR endpoint exit categories; raw protocol failures followed by usable status; production frame/write deadline expiry including a truncated large response; SIGINT/SIGTERM closure of idle, partial and blocked clients before restart |
 
 **Limits:** The inotify observer proves access behavior for its fixture paths, not
 every filesystem path. The fake peer covers permission and output failures at the
@@ -207,6 +210,35 @@ The real-pair suite is Linux-only and never searches `PATH`, runs a nested Cargo
 build, or silently skips: a missing sibling CLI fails with a message naming the
 required prebuild. Readiness retries are test-only and bounded by the same guard;
 the production CLI still performs exactly one transaction with no retry.
+
+## Issue 29 executable evidence
+
+**Source:** [rigctld/tests/cli_process.rs](../../crates/rigctld/tests/cli_process.rs),
+[serving_tests.rs](../../crates/rigctld/src/ipc/serving_tests.rs).
+
+```bash
+cargo build -p rigctl --bin rigctl --locked
+cargo test -p rigctld --test cli_process --locked
+cargo test -p rigctld --lib ipc::serving --locked
+```
+
+| Test | Independently exercised behavior |
+| --- | --- |
+| `actual_cli_queries_daemon_and_survives_same_path_restart` | Original defaults result, four flag orders, human subsystem text, stream separation, safe diagnostics, no created roots, SIGTERM cleanup and same-path restart |
+| `actual_cli_reports_loaded_and_degraded_snapshots_without_writes` | Four fresh environments: valid loaded mouse reference, invalid global document, missing mouse reference, invalid mouse document. Readiness uses actual CLI status; human and JSON exit 0 including degradation; JSON exposes state/error/nullable references; verbose diagnostics stay on stderr; existing files keep contents/inode/mode/mtime; missing profiles are not created; state/cache/data stay absent; clean restart preserves results |
+| `actual_cli_local_commands_and_endpoint_errors_have_stable_exit_categories` | Local `version`/`--version`/help exit 0; unknown JSON command exits 2 with structured usage and empty stdout; missing and refused test-owned sockets exit 3 with `daemon_unavailable` and no endpoint creation; a regular file at the runtime base produces the real `ENOTDIR` classification (`transport_error`, exit 1); human/JSON/verbose separation and path sanitization |
+| `actual_daemon_protocol_failures_leave_real_cli_status_usable` | Raw frames into the actual daemon: recoverable v2 ID yields correlated `protocol_mismatch` with `[1]` then a valid reuse; negative/out-of-range/missing/duplicate root IDs, malformed JSON and invalid UTF-8 close only the offender; invalid status params are correlated then valid; CLI status succeeds after every failure; sentinels never appear in diagnostics |
+| `actual_daemon_stalled_clients_expire_without_blocking_real_cli` | Production deadlines: a partial frame closes within the real 10-second frame deadline while CLI status works; a ~900 KiB deferred audio name stays below the document and response limits and establishes write backpressure; Linux `poll` observes peer shutdown, the drained response is truncated, and CLI status works during/after; controlled `incomplete_frame_timeout`/`write_failed` diagnostics appear |
+| `actual_daemon_signals_close_idle_partial_and_blocked_clients_before_restart` | For SIGINT and SIGTERM: an idle persistent client, a partial-input client and a non-reading blocked-output client all observe closure; the daemon exits 0 within five seconds, removes only its socket, retains the runtime directory and safe diagnostics; restart on the same paths serves again and preserves files |
+| `duplicate_and_excess_requests_close_real_socket_and_preserve_listener` | Handlers are gated so admitted IDs stay outstanding; duplicate outstanding ID and fifth admission over a real Unix socket close the offender with no extra handler or reply; a later independent client queries successfully; the serving owner is joined before socket cleanup |
+
+**Limits:** Readiness is test-only retry of genuine startup unavailability; the
+production CLI performs one transaction with no retry. The 300-second idle deadline
+remains covered with paused Tokio time rather than a real wait. Raw peers are
+bounded and owned; the suite is native-Linux-only. A missing sibling `rigctl` fails
+with explicit prebuild instructions instead of skipping. See the
+[completion evidence](../plans/foundation/completion-evidence.md) for recorded
+results.
 
 ## Issue 25 Foundation safeguards
 
@@ -251,4 +283,6 @@ transaction API supplies the five-second bound.
 
 Normal tests never probe the real journal, user configuration, services or hardware.
 CLI commands are implemented and verified by F03 (#27); the read-only startup
-configuration snapshot is F04 (#28), and the completion audit is F05 (#29).
+configuration snapshot is F04 (#28); F05 (#29) adds full-executable, real-socket,
+deadline and shutdown evidence, and the authorized isolated service smoke passed
+on 2026-12-05 with full cleanup.

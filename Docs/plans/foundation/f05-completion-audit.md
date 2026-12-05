@@ -1,8 +1,8 @@
 # F05 — Verify and document the completed Foundation flow
 
-**Status:** Issue draft; not implemented · **Milestone:** v0.1 Foundation
+**Status:** Implemented and verified; automated acceptance passed; isolated service smoke passed 2026-12-05 · **Milestone:** v0.1 Foundation
 
-[Completion plan](./README.md) · [Previous](./f04-startup-configuration.md)
+[Completion plan](./README.md) · [Previous](./f04-startup-configuration.md) · [Evidence](./completion-evidence.md)
 
 ## Problem and outcome
 
@@ -35,27 +35,31 @@ Depends on F03/F04, which include F01/F02; reuse #10/#11 service/test infrastruc
 
 ## Acceptance criteria
 
-- [ ] Every required gate row has a test/procedure and a dated result at an exact
-  commit/tree. Where possible, assertions are automated with no systemd dependency.
-- [ ] Actual executable-to-executable tests cover healthy/degraded status, local
+- [x] Every required gate row has a test/procedure and a dated result at an exact
+  working-tree fingerprint. Assertions are automated with no systemd dependency
+  apart from the separately recorded service smoke. See
+  [completion evidence](./completion-evidence.md#automated-gate-rows).
+- [x] Actual executable-to-executable tests cover healthy/degraded status, local
   version/help, unavailable endpoints, JSON/verbose/errors and all exit categories.
-- [ ] Contract tests cover unsupported versions, invalid/duplicate IDs, malformed
-  frames, limits, slow clients and successful continued service after failures.
-- [ ] Startup/default/reference tests verify no config/profile/state writes and no
+- [x] Contract tests cover unsupported versions, invalid/duplicate IDs, malformed
+  frames, limits, slow clients and successful continued service after failures,
+  including duplicate outstanding IDs over a real Unix socket.
+- [x] Startup/default/reference tests verify no config/profile/state writes and no
   access to real user directories or physical hardware.
-- [ ] Shutdown and clean restart pass after failed/stalled clients; existing
+- [x] Shutdown and clean restart pass after failed/stalled clients; existing
   replacement-preservation and error-precedence assertions are retained.
-- [ ] Both binary development installation paths and service/CLI commands are
+- [x] Both binary development installation paths and service/CLI commands are
   documented, syntax checked and included in safe removal/update instructions.
-- [ ] Isolated service smoke is recorded separately from ordinary tests, with
-  external-state cleanup and explicit authorization if it is run. It covers the
-  real status command and keeps all normal user resources untouched.
-- [ ] Actual login/logout/linger behavior is either explicitly tested by the user
-  or still marked unverified; no logout/reboot/session changes are automated.
-- [ ] Workspace tests, necessary focused concurrency cases, Clippy, formatting,
+- [x] Isolated service smoke is recorded separately from ordinary tests, with
+  external-state cleanup and explicit authorization. It ran on 2026-12-05 and
+  passed with full cleanup, covering the real status command while keeping all
+  normal user resources untouched.
+- [x] Actual login/logout/linger behavior remains explicitly unverified; no
+  logout/reboot/session changes are automated.
+- [x] Workspace tests, necessary focused concurrency cases, Clippy, formatting,
   all local links/anchors and tracked/untracked whitespace pass.
-- [ ] A named completion evidence table reports core complete/service verified
-  separately. No fake pass, stale count or unrecorded ignored test.
+- [x] A named completion evidence table reports automated core gates and service
+  evidence separately. No fake pass, stale count or unrecorded ignored test.
 
 ## Out of scope
 
