@@ -1,8 +1,8 @@
 # Finish v0.1 — Foundation
 
-**Recorded:** 2026-11-30 · **Status:** F01–F04 implemented and verified in working tree; F05 pending
+**Recorded:** 2026-11-30 · **Status:** v0.1 Foundation complete — F01–F05 implemented, automated core gates pass, isolated service-plus-CLI smoke verified 2026-12-05
 
-[Documentation index](../../README.md) · [Decision D016](../../development/decisions.md#d016-foundation-completion-boundary-and-integration-contracts)
+[Documentation index](../../README.md) · [Decision D016](../../development/decisions.md#d016-foundation-completion-boundary-and-integration-contracts) · [Completion evidence](./completion-evidence.md)
 
 ## Outcome
 
@@ -17,9 +17,10 @@ Cancellation teardown while the runtime remains alive and driven is implemented
 and covered by lifecycle and controlled resource-ordering tests. Runtime
 destruction or crashes cannot guarantee asynchronous teardown.
 F03 adds verified CLI integration in the working tree. F04 loads a read-only
-startup configuration snapshot and publishes its condition; only the completion
-integration remains planned.
-The clean planning baseline is commit `400af9e`, the issue #11 implementation;
+startup configuration snapshot and publishes its condition. F05 adds
+full-executable and real-socket evidence, two-binary installation procedures and
+the completion evidence record; its authorized live service smoke passed on
+2026-12-05. The clean planning baseline is commit `400af9e`, the issue #11 implementation;
 its recorded suite contains 114 passing ordinary tests and one ignored journal
 probe. PR #23 carries that work. Check current `main` before implementation.
 
@@ -29,11 +30,11 @@ probe. PR #23 carries that work. Check current `main` before implementation.
 | --- | --- | --- |
 | Workspace and errors | Three crates; v1 envelopes; stable error vocabulary/output helpers; typed status dispatch | Further methods remain deferred |
 | Transport | Bounded owned accept loop, dispatch, client/server limits and deadlines | None; F03 verified the bounded standard-XDG client path |
-| Daemon | Logging, signals, bounded client serving, read-only status, owned cleanup, and the F04 startup configuration snapshot with reference diagnostics | None for F04; further methods remain deferred |
-| CLI | Status, local version/help, global flags and JSON/error renderer, with process and real-pair tests | None for F03; hardware commands remain outside Foundation |
+| Daemon | Logging, signals, bounded client serving, read-only status, and the F04 startup configuration snapshot with reference diagnostics; F05 real-socket and live-client deadline/shutdown evidence | Further methods remain deferred |
+| CLI | Status, local version/help, global flags and JSON/error renderer, with process, real-pair and F05 full-executable tests | Hardware commands remain outside Foundation |
 | Configuration | XDG paths, strict global/mouse parsing, safe explicit replacement, and read-only startup loading with honest degradation | Mutation/reload APIs belong to later features |
-| Linux integration | Minimal development user unit and isolated service evidence | Install both binaries; demonstrate real command flow under the unit |
-| Testing | Unit/integration/process helpers; planning baseline 114 ordinary tests, F03 and F04 bring the workspace to 202 plus one ignored probe | Only F05 integrated verification pending |
+| Linux integration | Minimal development user unit for both release binaries and a real status query; unit syntax checks and refusal guards exercised; isolated service-plus-CLI smoke passed 2026-12-05 with full cleanup | Actual login/logout remains an explicitly unverified session test |
+| Testing | Unit/integration/process helpers; F03 and F04 brought the workspace to 202 ordinary tests plus one ignored probe; F05 adds full-executable, real-socket and large-output evidence for 208 ordinary tests and the same ignored probe | Actual login/logout remains an explicitly unverified session test |
 
 See the [source audit](./source-audit.md) for every preexisting document reviewed,
 contradictions found, and the decisions this plan preserves.
@@ -175,28 +176,37 @@ starting a diagnostic daemon does not authorize unsafe fallback hardware writes.
 
 ## Verification and completion gate
 
-F05 adds a checked evidence table with date, tested commit, commands, results and
-known environment gaps. Do not replace evidence with a test-count target.
+F05 adds a checked evidence table with date, tested working tree, commands, results and
+known environment gaps in [completion evidence](./completion-evidence.md). It does not
+replace evidence with a test-count target.
 
-- [ ] Two actual executables exchange a valid `system.status` request on isolated XDG paths.
-- [ ] Human and JSON status are truthful; local version/help work without a daemon.
-- [ ] No configuration means defaults and no filesystem writes; valid config is loaded.
-- [ ] Invalid global config and missing/invalid mouse references remain diagnosable without writes.
-- [ ] Keyboard/EQ references remain inert, and no hardware/state support is invented.
-- [ ] Malformed/oversized/slow clients, invalid versions/IDs/params, duplicate IDs and excess connections do not kill or monopolize the daemon.
-- [ ] Client queues/deadlines and version checks are exercised, with no automatic retries or indefinite waits.
-- [ ] Multiple clients and pipelined requests work with correct response IDs.
-- [ ] SIGINT/SIGTERM during idle, partial input, blocked output or an admitted handler terminates owned tasks and cleans only the owned socket.
-- [ ] Status and restart do not rewrite config/profiles or create persistent state.
-- [ ] Dev installation docs include both release binaries and a real status query; normal tests do not install or start services.
-- [ ] Unit syntax checks and the isolated service-plus-CLI procedure have recorded results or an explicitly identified environment gap.
-- [ ] Workspace tests, Clippy, format, link/anchor and tracked/untracked whitespace checks pass.
-- [ ] README, project plan, IPC reference, decisions and test inventory distinguish implemented, planned and deferred behavior consistently.
+- [x] Two actual executables exchange a valid `system.status` request on isolated XDG paths. · [evidence](./completion-evidence.md#automated-gate-rows)
+- [x] Human and JSON status are truthful; local version/help work without a daemon. · [evidence](./completion-evidence.md#automated-gate-rows)
+- [x] No configuration means defaults and no filesystem writes; valid config is loaded. · [evidence](./completion-evidence.md#automated-gate-rows)
+- [x] Invalid global config and missing/invalid mouse references remain diagnosable without writes. · [evidence](./completion-evidence.md#automated-gate-rows)
+- [x] Keyboard/EQ references remain inert, and no hardware/state support is invented. · [evidence](./completion-evidence.md#automated-gate-rows)
+- [x] Malformed/oversized/slow clients, invalid versions/IDs/params, duplicate IDs and excess connections do not kill or monopolize the daemon. · [evidence](./completion-evidence.md#automated-gate-rows)
+- [x] Client queues/deadlines and version checks are exercised, with no automatic retries or indefinite waits. · [evidence](./completion-evidence.md#automated-gate-rows)
+- [x] Multiple clients and pipelined requests work with correct response IDs. · [evidence](./completion-evidence.md#automated-gate-rows)
+- [x] SIGINT/SIGTERM during idle, partial input, blocked output or an admitted handler terminates owned tasks and cleans only the owned socket. · [evidence](./completion-evidence.md#automated-gate-rows)
+- [x] Status and restart do not rewrite config/profiles or create persistent state. · [evidence](./completion-evidence.md#automated-gate-rows)
+- [x] Dev installation docs include both release binaries and a real status query; normal tests do not install or start services. · [evidence](./completion-evidence.md#installation-procedure-checking)
+- [x] Unit syntax checks passed; the isolated service-plus-CLI procedure ran on 2026-12-05 and passed with full cleanup. · [evidence](./completion-evidence.md#service-smoke)
+- [x] Workspace tests, Clippy, format, link/anchor and tracked/untracked whitespace checks pass. · [evidence](./completion-evidence.md#verification-runs)
+- [x] README, project plan, IPC reference, decisions and test inventory distinguish implemented, planned and deferred behavior consistently. · [evidence](./completion-evidence.md#documentation-reconciliation)
 
-Core code completion requires the automated rows to pass. If the isolated service
-check cannot run, record Foundation as **core complete; service smoke unverified**,
-not fully verified. Actual login/logout remains the explicitly separate session
-test above; do not claim it was exercised by temporary enablement.
+Core code completion requires the automated rows to pass. The isolated service
+check is recorded separately; the authorized orchestrator run succeeded on
+2026-12-05 with full cleanup, so v0.1 Foundation is complete for the recorded
+working tree, subject only to the explicitly unverified session behavior and the
+deferred hardware/release work below. Actual login/logout remains the explicitly
+separate session test above; do not claim it was exercised by temporary
+enablement.
+
+**Recorded completion wording (2026-12-05):**
+"v0.1 Foundation complete — automated core gates passed and isolated development
+service-plus-CLI verified. Login/logout, linger, and multiple-session behavior
+remain unverified; hardware and release integration remain deferred."
 
 ## Common workflow for each package
 

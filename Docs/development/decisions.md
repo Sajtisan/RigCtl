@@ -70,11 +70,12 @@ Later entries identify their own scope.
 | [D013](#d013-nonfatal-journal-integration-with-stderr-diagnostics) | Nonfatal journal integration with stderr diagnostics | Accepted |
 | [D014](#d014-minimal-development-user-service) | Minimal development user service | Accepted |
 | [D015](#d015-test-owned-peers-and-focused-support-modules) | Test-owned peers and focused support modules | Accepted |
-| [D016](#d016-foundation-completion-boundary-and-integration-contracts) | Foundation completion boundary and integration contracts | Accepted plan; F01–F04 implemented under D017–D020, completion evidence F05 pending |
+| [D016](#d016-foundation-completion-boundary-and-integration-contracts) | Foundation completion boundary and integration contracts | Accepted; F01–F05 implemented under D017–D021, automated gates passed, service smoke passed 2026-12-05 |
 | [D017](#d017-foundation-ipc-library-safeguards) | Foundation IPC library safeguards | Accepted; implemented in working tree |
 | [D018](#d018-cancellation-safe-daemon-lifecycle-supervision) | Cancellation-safe daemon lifecycle supervision | Accepted; implemented and automatically verified in working tree |
 | [D019](#d019-initial-cli-and-workspace-process-evidence) | Initial CLI and workspace process evidence | Accepted; implemented and automatically verified in working tree |
 | [D020](#d020-read-only-startup-configuration-snapshot) | Read-only startup configuration snapshot | Accepted; implemented and automatically verified in working tree |
+| [D021](#d021-foundation-completion-evidence-and-isolated-service-plus-cli-verification) | Foundation completion evidence and isolated service-plus-CLI verification | Accepted; implemented and verified in working tree |
 
 ## D001 Library-owned lifecycle
 
@@ -561,7 +562,7 @@ operation, version policy and hardware behavior remain future work.
 
 ## D016 Foundation completion boundary and integration contracts
 
-**Recorded:** 2026-11-30 · **Status:** Accepted plan; implementation pending · **Scope:** Finish v0.1 Foundation
+**Recorded:** 2026-11-30 · **Status:** Accepted; F01–F05 implemented under D017–D021, automated gates passed, isolated service smoke passed 2026-12-05 · **Scope:** Finish v0.1 Foundation
 
 **Context:** Original issues #1–#11 establish tested components, but the daemon
 still binds without serving, the CLI remains a placeholder, and configuration is
@@ -802,13 +803,79 @@ library reads keep their absent-file failures.
 [status publication](../../crates/rigctld/src/ipc/serving.rs),
 [F04 plan](../plans/foundation/f04-startup-configuration.md).
 
+## D021 Foundation completion evidence and isolated service-plus-CLI verification
+
+**Recorded:** 2026-12-05 · **Status:** Accepted; implemented and verified in working tree, isolated service smoke passed 2026-12-05 · **Scope:** Issue #29 / F05
+
+**Decision:** Close the Foundation evidence gap by extending the existing
+`crates/rigctld/tests/cli_process.rs` suite rather than creating a second
+executable suite. Test A retains the original defaults/flag/human/SIGTERM/restart
+assertions. Tests B–F add: loaded and degraded snapshots over four prepared
+environments with preservation and no-write checks; local command and endpoint
+exit categories including the real ENOTDIR classification; raw-frame protocol
+failures followed by usable CLI status; production frame/write deadline expiry
+under a partial and a non-reading peer; and SIGINT/SIGTERM closure of idle,
+partial, and blocked clients before same-path restart. A separate real-socket
+serving test covers duplicate *outstanding* IDs and the fifth admission without
+confusing them with the existing duplicate envelope-key validation.
+
+Helper ownership follows D015/D019. Each case owns a `TempDir` before spawning;
+both executables receive test-owned `HOME`, all five standard XDG bases, and a
+test-owned working directory. Shared fixtures keep providing the daemon spawn
+environment, socket path, and stop sequence; the executable suite adds its own
+absolute readiness helper because socket existence is not request readiness.
+Readiness invokes the actual `rigctl status --json`, requires exit 0 and a
+validated status within one absolute five-second deadline, retries only genuine
+startup unavailability, and fails immediately on usage, protocol, or operation
+errors. Raw peers use bounded reads/writes and absolute deadlines; process guards
+kill and reap owned children on failure.
+
+CLI resolution retains D019 exactly:
+`env!("CARGO_BIN_EXE_rigctld").with_file_name("rigctl")`. There is no PATH search,
+nested Cargo invocation, fixed target path, or silent skip. A missing sibling
+fails with a message naming the required same-profile prebuild and the
+`--workspace` alternative. The suite remains native-Linux-only.
+
+**Evidence levels:** Real executable-to-executable and real-socket tests are
+distinguished from controlled transport/cancellation tests. Production deadlines
+are exercised with real processes and sockets where practical; paused Tokio time
+continues to cover the 300-second idle deadline that would make a real run
+unreasonably slow. The large blocked-output fixture uses a valid deferred audio
+profile name large enough to exceed the socket send buffer while keeping both the
+startup document and serialized response below their independent 1 MiB limits.
+If backpressure cannot be established, the test fails with diagnostics instead of
+skipping. Controlled tests remain authoritative for resource-ordering and
+fault-injection scenarios that cannot be reproduced safely with the real
+executable.
+
+**Evidence separation:** Automated core gates, the isolated development
+service-plus-CLI smoke (run 2026-12-05, PASS), and actual
+login/logout/linger/multiple-session behavior are recorded separately. The
+installation procedure and live-service procedure remain documented and syntax
+checked; the authorized live run succeeded with full cleanup, and only expected
+journal records remain. No completion claim treats an unexecuted procedure as
+evidence.
+
+**Consequences:** No production wire contract, dependency, service policy,
+hardware support, or CLI behavior changes. Installed binaries and the unit remain
+development conventions. The final completion wording was recorded after the
+authorized smoke succeeded. Login/logout, linger, and multiple-session behavior
+remain unverified by this evidence.
+
+**References:** [Executable suite](../../crates/rigctld/tests/cli_process.rs),
+[real-socket admission test](../../crates/rigctld/src/ipc/serving_tests.rs),
+[completion evidence](../plans/foundation/completion-evidence.md),
+[installation guide](./systemd.md), [service verification](../tests/systemd.md),
+[F05 plan](../plans/foundation/f05-completion-audit.md).
+
 ## Open questions and deferred work
 
 Foundation dispatch, status fields and resource/error policy are selected in
 D016/F01–F02. F01 library safeguards/types are implemented under D017; production
 daemon serving is implemented by F02 and the initial CLI by F03 in the working tree.
-Startup configuration is implemented by F04 and D020; only the completion
-audit remains pending. Event subscriptions stay with the first
+Startup configuration is implemented by F04 and D020. F05 automated completion
+evidence is implemented under D021, and the authorized isolated service smoke
+passed on 2026-12-05 with full cleanup. Event subscriptions stay with the first
 real producer rather than being implied by a status handler.
 
 These are not accepted decisions:

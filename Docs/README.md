@@ -14,6 +14,9 @@ planned features and research that still needs evidence.
 
 - [Finish v0.1 Foundation](./plans/foundation/README.md): selected integration
   contracts, five ordered issue drafts, dependencies, source audit and completion gate.
+- [Foundation completion evidence](./plans/foundation/completion-evidence.md):
+  working-tree fingerprint, gate rows, recorded check results and the isolated
+  service smoke that passed on 2026-12-05 with full cleanup.
 
 ## Development
 

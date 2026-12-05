@@ -83,7 +83,7 @@ depending on permission checks that a privileged process could bypass.
 cargo test -p rigctld --test daemon_process
 ```
 
-These eight tests launch the actual daemon binary using Cargo's
+These thirteen tests launch the actual daemon binary using Cargo's
 `CARGO_BIN_EXE_rigctld` path. They do not require a separately installed executable.
 The test helper captures stdout/stderr and gives the child temporary XDG runtime,
 configuration, and state paths. Startup readiness is observed by waiting for the
@@ -162,3 +162,30 @@ every syscall, do not simulate power loss or hostile concurrent directory
 replacement, and use no hardware. The inotify watches cover the deferred
 namespaces only; the global document and the referenced mouse profile are
 legitimately opened once per startup.
+
+## Full-executable completion evidence (issue #29)
+
+**Source:** [cli_process.rs](../../crates/rigctld/tests/cli_process.rs)
+
+```bash
+cargo build -p rigctl --bin rigctl --locked
+cargo test -p rigctld --test cli_process --locked
+```
+
+This suite drives both actual executables and raw peers. Unlike the daemon-only
+process helper above, its readiness is a successful validated `rigctl status
+--json` within one absolute five-second deadline; socket existence and sleeps are
+never treated as readiness. It covers loaded/degraded startup environments with
+file preservation, local and endpoint exit categories, raw protocol failures,
+production frame/write deadline expiry, and SIGINT/SIGTERM shutdown while idle,
+partial and blocked clients are live. See the
+[F05 executable evidence](./ipc.md#issue-29-executable-evidence) for the scenario
+table and the [completion evidence](../plans/foundation/completion-evidence.md)
+for recorded results.
+
+### Limits
+
+The raw peers are bounded and owned; the suite is native-Linux-only and requires
+the sibling CLI built with the same profile/target directory. The 300-second idle
+deadline remains covered with paused time rather than a real wait. Service-manager
+and login/logout behavior remain outside this suite.

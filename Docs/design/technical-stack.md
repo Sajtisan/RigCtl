@@ -313,11 +313,12 @@ Expected responsibilities:
 
 The daemon should avoid unnecessary polling and remain mostly idle when possible.
 
-The [Foundation completion plan](../plans/foundation/README.md) selects the missing
-integration work and its exit criteria. These are planned contracts, not current
-runtime behavior: bounded request serving/status, a real CLI and read-only startup
-configuration. The [planned IPC contract](./ipc.md#planned-foundation-ipc-contracts)
-owns exact limits, error recovery and status fields. See
+The [Foundation completion plan](../plans/foundation/README.md) defines the
+integration work and its exit criteria. Bounded request serving/status, the real
+`status`/`version`/help CLI and the read-only startup configuration snapshot are
+implemented in the working tree. The
+[IPC contract](./ipc.md#planned-foundation-ipc-contracts) owns exact limits, error
+recovery and status fields. See
 [D016](../development/decisions.md#d016-foundation-completion-boundary-and-integration-contracts)
 for diagnostic availability, optional configuration and explicit state/event deferrals.
 
@@ -326,10 +327,10 @@ Tokio executable entry point. Production startup registers SIGINT and SIGTERM
 handlers before binding the socket. Tests can provide an explicit runtime directory
 and an injected shutdown future without modifying global environment variables.
 Logging is installed before signal registration and those stages. State restoration
-and individual subsystem initialization remain placeholders. The daemon serves
+and subsystem hardware initialization remain placeholders. The daemon serves
 read-only `system.status` through a bounded accept/read/dispatch/write lifecycle;
-F04 loads a read-only startup configuration snapshot, so status reports
-`defaults`, `loaded`, or `degraded` with per-reference diagnostics.
+the startup configuration snapshot makes status report `defaults`, `loaded`, or
+`degraded` with per-reference diagnostics.
 
 Orderly shutdown stops acceptance, cancels and joins clients and their request/writer
 work, then closes the listener and removes the socket only if its filesystem
@@ -352,9 +353,9 @@ contracts. The standard endpoint is `$XDG_RUNTIME_DIR/rigctl/rigctld.sock`.
 
 The complete specification now lives in the [IPC reference](./ipc.md):
 transport and permissions, request/response/event envelopes, IDs and versions,
-connection behavior, protocol failures, and the planned method vocabulary.
-That reference distinguishes implemented library components from future daemon
-request handling and provides templates for method and event documentation.
+connection behavior, protocol failures, and the method vocabulary. That reference
+records the implemented library, daemon, CLI and startup behavior separately from
+future method and event contracts.
 
 D-Bus remains an external backend transport for OpenRazer. It is not RigCtl's
 internal IPC. Systemd socket activation is not required for the initial daemon.

@@ -19,10 +19,10 @@ hardware backends, and release packaging are unfinished. The initial
 [user-service guide](./systemd.md) covers development installation and operation.
 
 The accepted [Foundation completion plan](../plans/foundation/README.md) and its
-five work packages cover the production integration. Planned startup
-configuration behavior must not be mistaken for implemented code.
-F01–F04 are implemented and verified in the working tree;
-F05 (#29), the completion audit, remains pending.
+five work packages cover the production integration. F01–F05 are implemented in
+the working tree; automated core gates pass, and the isolated service-plus-CLI
+smoke passed on 2026-12-05 with full cleanup. See the
+[completion evidence](../plans/foundation/completion-evidence.md).
 See the [library contracts and compatibility notes](../design/ipc.md#issue-25-library-contracts).
 
 ## Development environment
@@ -132,19 +132,20 @@ contracts, not socket, configuration, or hardware behavior. Future subsystem
 implementations belong inside `rigctld` initially. See the
 [workspace architecture](../design/technical-stack.md#rust-workspace-structure).
 
-Startup integration functions currently perform no work for configuration,
-persistent state, or hardware. Production logging is installed before signal
-registration; see [daemon logging](#daemon-logging). When implementing one of those
-stages, introduce its error handling and owned resources deliberately; a function
-name alone does not mean the integration exists.
+Startup configuration loading is real: one read-only snapshot is built before the
+listener accepts requests, and status publishes it without reopening files.
+Persistent-state restoration and hardware initialization remain no-op placeholders.
+When implementing one of those stages, introduce its error handling and owned
+resources deliberately; a function name alone does not mean the integration exists.
 
 ## Daemon logging
 
 `rigctld::run()` initializes `logging` before signal registration and other startup
 stages. `Application::start`/`start_defaults` emit events through the caller's
 subscriber without changing global logging state; library hosts install their own
-subscriber. Configuration/state/hardware startup hooks still do no work and emit
-no successful initialization events. The IPC listener serves read-only `system.status`.
+subscriber. State and hardware startup hooks still do no work and emit no
+successful initialization events; configuration loading emits one outcome event.
+The IPC listener serves read-only `system.status`.
 
 The default filter is INFO, including when `RUST_LOG` is absent or empty. Both
 journald and stderr receive the same filtered events. Standard `EnvFilter` syntax
@@ -175,8 +176,9 @@ operation error. An existing global subscriber is retained with an unconditional
 stderr warning; that host subscriber then controls event destinations/filtering.
 
 INFO records process startup, successful listener binding, shutdown beginning and
-successful completion. DEBUG explains placeholder startup stages and signal receipt.
-Failures record controlled operation/subsystem context and error classification,
+successful completion. DEBUG explains remaining placeholder state/hardware stages
+and signal receipt. Configuration loading logs its outcome and, when degraded, the
+failing document and controlled code. Failures record controlled operation/subsystem context and error classification,
 without formatting arbitrary source errors or paths. Both shutdown-source and
 cleanup failures are logged even though the former retains return precedence.
 Drop cleanup remains best effort and warns on failure. Idle waiting has no loop logs.
@@ -265,9 +267,8 @@ The [schema reference](../design/technical-stack.md#global-configuration) define
 optional global tables/references and the required mouse integer fields. Reading
 an absent file fails rather than creating it. Default references are validated
 as names but are not eagerly loaded or checked for existence. Missing tables and
-references mean no configured default. Semantic checks, hardware checks, and
-startup integration remain separate future work; startup's configuration stage
-still does nothing.
+references mean no configured default. Startup loads these rules read-only into one
+snapshot; semantic checks and hardware checks remain separate future work.
 
 Document failures return the shared `RigCtlError`: `invalid_value` for global
 configuration, `invalid_profile` for mouse documents/filenames. Read failures use
@@ -389,11 +390,12 @@ These are documentation work items, not implemented features:
 
 - **Subsystem development:** Add backend setup, interface boundaries, mocks, and
   hardware validation procedures when the first backend is introduced.
-- **Configuration development:** F04 (#28) integrates the existing global/mouse
-  schemas at startup. Add further subsystem schemas and mutations only with their
-  owning work.
-- **Service development:** Existing unit paths, lifecycle commands and journal
-  checks are in the service guide; F05 adds installation and checks for both binaries.
+- **Configuration development:** F04 (#28) integrates the global/mouse schemas at
+  startup as a read-only snapshot. Add further subsystem schemas and mutations only
+  with their owning work.
+- **Service development:** The service guide covers both binaries, installation,
+  lifecycle commands, updates and removal; F05 adds the isolated service-plus-CLI
+  procedure and completion evidence.
 - **Dependency and toolchain policy:** Record a minimum toolchain and dependency
   update procedure when chosen; no version is selected by this skeleton.
 - **Packaging and release checks:** Link the future package build, installation,

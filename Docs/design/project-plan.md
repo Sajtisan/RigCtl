@@ -224,8 +224,9 @@ Logs should prefer structured fields. Daemon filtering uses standard `RUST_LOG` 
 The implemented default is INFO, with filtered stderr diagnostics retained alongside
 journald. Journal setup failure warns and continues; logging never changes operation
 errors or daemon availability. See the [delivery policy](../development/README.md#daemon-logging).
-No successful configuration/state/hardware initialization is logged for placeholder
-stages. The [initial user service](../development/systemd.md) retains stderr
+Configuration loading logs its outcome (including a controlled degradation event);
+no successful state/hardware initialization is logged for placeholder stages.
+The [initial user service](../development/systemd.md) retains stderr
 forwarding with documented duplicates; final service environment and release
 packaging policy remain deferred.
 
@@ -919,21 +920,23 @@ The Ajazz protocol is the clearest candidate for later extraction into a reusabl
 
 ### Phase 1 — Foundation
 
-**Current status (2026-12-03):** original #1–#11 deliver the component baseline,
+**Current status (2026-12-05):** original #1–#11 deliver the component baseline,
 including 114 ordinary tests and one ignored journal probe at that baseline.
 Issue #25 adds status contract types, request validation and bounded client
 communication; issue #26 adds bounded daemon serving and `system.status`;
 issue #27 adds the initial CLI; issue #28 loads a read-only startup
-configuration snapshot with reference diagnostics. At the original component
-baseline CLI and startup-configuration integration were
-pending. F04 startup configuration is implemented and verified in the working tree;
-only the F05 completion audit remains pending. Foundation
-remains incomplete until its integrated evidence is recorded. The accepted
-[Foundation completion plan](../plans/foundation/README.md) specifies five ordered
-packages: protocol/client safeguards, serving daemon/status, real CLI, startup
-configuration, and integrated completion evidence. Its
-[completion gate](../plans/foundation/README.md#verification-and-completion-gate)
-is the definition of done; closed component issues alone are not.
+configuration snapshot with reference diagnostics; issue #29 / F05 adds
+full-executable, real-socket, deadline and shutdown evidence plus two-binary
+installation procedures and the completion evidence record. Automated core gates
+pass (208 ordinary tests plus the same ignored probe), and the isolated
+development service-plus-CLI smoke passed on 2026-12-05 with full cleanup, so
+v0.1 Foundation is **complete — automated core gates passed and isolated service
+verified**. Actual login/logout, linger and multiple-session behavior remain
+unverified session tests. The accepted
+[Foundation completion plan](../plans/foundation/README.md) and
+[completion evidence](../plans/foundation/completion-evidence.md) define the
+boundary and actual results. Login/logout, linger and multiple-session behavior
+remain a separate explicit session test.
 
 The list below describes foundations, not a promise that hardware-specific
 permissions, event producers, active-state persistence or deferred schemas already

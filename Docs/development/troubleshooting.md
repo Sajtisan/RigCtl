@@ -89,11 +89,70 @@ daemon is not part of the initial design. For failures confined to tests, see
 has no periodic logs. `RUST_LOG` may also suppress events.
 
 **Check:** Inspect stderr and the active filter. Use `RUST_LOG=info,rigctld::app=debug`
-for startup-stage/signal diagnostics. Configuration/state/hardware hooks remain
-placeholders; no successful loading/backend events are expected yet.
+for startup-stage/signal diagnostics. Startup configuration emits one outcome event;
+state/hardware hooks remain placeholders, so no backend events are expected yet.
 
 **Recovery:** No action is needed for a quiet idle daemon. Ctrl+C should remove its
 socket. See [logging destinations and filters](./README.md#daemon-logging).
+
+### Status reports degraded configuration
+
+**Meaning:** The daemon started and answers `system.status`, but the global
+document or its configured mouse reference could not be used. `degraded` is a
+successful diagnostic result, not a failed query: the CLI still exits 0 and prints
+the controlled error. `profile_references` is `null` when the global document
+itself failed, or populated with `mouse.state = "invalid"` when only the referenced
+mouse profile failed. Keyboard/audio references stay `deferred` and are never
+opened.
+
+**Check:** Run `rigctl status --json` and inspect `configuration.state` and
+`configuration.error.code`. Compare them with the documents under
+`$XDG_CONFIG_HOME/rigctl` (or `$HOME/.config/rigctl`). Common codes are
+`invalid_value` for a bad global document and `invalid_profile` for a bad, missing
+or unreadable mouse profile.
+
+**Recovery:** Correct the document and restart the daemon; there is no live reload.
+The daemon never creates, substitutes or rewrites a profile. A degraded daemon
+remains queryable for diagnostics.
+
+### `rigctl` exits 1, 2 or 3
+
+**Meaning:** The CLI separates local usage, operation failures and daemon
+unavailability:
+
+```text
+0   success (including a degraded configuration result)
+1   operation, protocol, timeout or output failure
+2   local usage error (no command, unknown command, invalid option)
+3   daemon unavailable or disconnected
+```
+
+Human errors print `Error: <message>` on stderr. With `--json`, the last stderr
+line is `{"error":{...}}`; verbose diagnostics precede it. A daemon
+`invalid_request` is an operation failure (1), not local usage (2). A missing or
+refused socket, or a runtime base that is not a directory (`ENOTDIR`), depends on
+classification: refusal is `daemon_unavailable` (3), while `ENOTDIR` is a
+non-permission/timeout I/O failure classified as `transport_error` (1).
+
+**Check:** Run the same command with `--verbose` and `--json` to separate client
+diagnostics from the final error object.
+
+**Recovery:** Exit 3: start the daemon or correct `XDG_RUNTIME_DIR`. Exit 2: fix the
+invocation; use `--help`. Exit 1: read the public code and details; retrying
+automatically is not part of the CLI.
+
+### The executable test suite cannot find `rigctl`
+
+**Meaning:** The real-pair suite resolves the CLI as the sibling of
+`CARGO_BIN_EXE_rigctld` in the same target directory and profile. It never searches
+`PATH` or runs a nested Cargo build, and it does not silently skip.
+
+**Check:** The failure names the missing absolute path.
+
+**Recovery:** Run `cargo build -p rigctl --bin rigctl --locked`, then
+`cargo test -p rigctld --test cli_process --locked`, carrying the same
+`CARGO_TARGET_DIR`/`--target-dir`, `--profile`/`--release` and native target
+settings to both commands. Alternatively run `cargo test --workspace --locked`.
 
 ### Logging warns that the journal is unavailable or the filter is invalid
 
@@ -154,16 +213,19 @@ restarting. Do not assume cleanup failure means the daemon is still running.
 
 **Check:** Use `systemctl --user cat rigctld`, `systemctl --user status rigctld`,
 and `journalctl --user -u rigctld`. The unit executes `$HOME/.local/bin/rigctld`
-without a PATH search. Confirm the installed binary exists and is executable,
+without a PATH search. Confirm the installed daemon exists and is executable,
 then reload the manager after changing the unit. A terminal's environment is not
 necessarily the manager's environment; inspect `systemctl --user show-environment`
-for `XDG_RUNTIME_DIR` and any inherited `RUST_LOG`.
+for `XDG_RUNTIME_DIR` and any inherited `RUST_LOG`. An active unit is not request
+readiness: query it with the installed absolute CLI,
+`"$HOME/.local/bin/rigctl" status --json`, and require a validated result.
 
-**Recovery:** Follow the [development installation/update guide](./systemd.md).
-`Type=exec` confirms execution only; active state does not promise request dispatch.
-Native journal and formatted stderr copies of an event are expected under the
-initial [logging policy](./systemd.md#logging-policy). Investigate failures before
-restarting; there is no automatic restart or stale-socket removal policy.
+**Recovery:** Follow the [development installation/update guide](./systemd.md),
+which installs both binaries. `Type=exec` confirms execution only; active state
+does not promise request dispatch. Native journal and formatted stderr copies of an
+event are expected under the initial [logging policy](./systemd.md#logging-policy).
+Investigate failures before restarting; there is no automatic restart or
+stale-socket removal policy.
 
 ## Future troubleshooting sections
 
