@@ -1,0 +1,58 @@
+---
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Required checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+        with:
+          # Full history: the whitespace step diffs against the base branch.
+          fetch-depth: 0
+
+      - name: Install the formatting and linting components
+        run: |
+          rustup component add rustfmt clippy
+          rustc --version
+          cargo --version
+          rustfmt --version
+          cargo clippy --version
+
+      - name: Formatting
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Tests
+        # The workspace selection is required: the cli_process suite resolves
+        # rigctl as the sibling of the built daemon binary, so a per-crate run
+        # fails on a clean checkout. The ignored journal probe stays ignored;
+        # never force-run ignored tests in this job.
+        run: cargo test --workspace --locked --no-fail-fast
+
+      - name: Markdown links and anchors
+        run: python3 scripts/check_links.py
+
+      - name: Whitespace in the change
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            git diff --check "origin/${{ github.event.pull_request.base.ref }}...HEAD"
+          else
+            git diff --check HEAD~1..HEAD
+          fi

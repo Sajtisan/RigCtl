@@ -356,12 +356,27 @@ and the [persistence test inventory](../tests/config.md#safe-replacement-issue-8
 ## Validate and review a change
 
 ```bash
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo fmt --all --check
+python3 scripts/check_links.py
 git diff --check
 git status --short
 ```
+
+The workspace selection is required: the `cli_process` suite resolves `rigctl`
+as the sibling of the built daemon binary, so a per-crate test run fails on a
+clean checkout. `scripts/check_links.py` verifies local Markdown links and
+heading anchors repository-wide and reports external URLs without fetching
+them.
+
+Continuous integration runs these same checks on every pull request and push to
+`main` (`.github/workflows/ci.yml`): Linux runner, read-only permissions, no
+secrets, and a bounded job timeout. CI is not a substitute for the checks that
+need a real host: the ignored journal probe stays ignored there and remains the
+separate opt-in check described in
+[Logging](../tests/logging.md#separate-real-journal-check), and the isolated
+service smoke remains a manually executed, separately recorded procedure.
 
 Use `cargo fmt --all` when intentionally formatting changed Rust code. Consult
 the [suite guide](../tests/README.md) for focused test commands and sandbox/socket
