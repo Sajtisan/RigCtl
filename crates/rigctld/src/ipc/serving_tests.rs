@@ -90,7 +90,7 @@ impl Client {
 fn frame(id: u64) -> Vec<u8> {
     format!(r#"{{"version":1,"type":"request","id":{id},"method":"system.status","params":{{}}}}"#)
         .bytes()
-        .chain([b'\n'])
+        .chain(*b"\n")
         .collect()
 }
 
